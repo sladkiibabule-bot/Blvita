@@ -1129,3 +1129,210 @@ static void update(float dt,const SceCtrlData*pad,const SceCtrlData*prev){
     if(current_level==0 && (rand()%100)<5){
         if(part_n<MAX_PART){
             Part
+/* ---------- Модели ---------- */
+static void draw_player(const float*view,const float*proj){
+    float x=player.x, z=player.z, a=player.angle;
+    float fx=sinf(a), fz=-cosf(a);
+    float rx=cosf(a), rz=sinf(a);
+    float CR=0.55f,CG=0.06f,CB=0.08f;
+    float DR=0.28f,DG=0.03f,DB=0.04f;
+    float KR=0.04f,KG=0.02f,KB=0.02f;
+    float SR=0.62f,SG=0.62f,SB=0.66f;
+    if(trick_mode==2){ SR=0.85f; SG=0.55f; SB=0.15f; }
+
+    float bob=0.0f;
+    if(player.dodge_anim<=0.10f && pa_state==PA_IDLE)
+        bob=sinf(t_now*6.0f)*0.04f;
+
+    float atk_dx=0, atk_lean=0, atk_rot=0;
+    if(pa_state==PA_WINDUP){ atk_dx=0.12f; atk_lean=-0.04f; atk_rot=-0.4f; }
+    else if(pa_state==PA_ACTIVE){ atk_dx=0.50f; atk_lean=0.08f; atk_rot=0.6f; }
+    else if(player.dodge_anim>0.10f){ atk_lean=-0.12f; }
+
+    float flash=player.hit_flash>0?0.6f:0.0f;
+    if(pa_state==PA_WINDUP){ CR=0.95f; CG=0.30f; CB=0.10f; }
+    else if(pa_state==PA_ACTIVE){ CR=1.0f; CG=0.50f; CB=0.18f; }
+
+    draw_shadow(view,proj,x,z,0.75f);
+    prism3d(view,proj, x-rx*0.12f,0.18f+bob,z-rz*0.12f,0.14f,0.32f,0.16f,a,KR,KG,KB,0);
+    prism3d(view,proj, x+rx*0.12f,0.18f+bob,z+rz*0.12f,0.14f,0.32f,0.16f,a,KR,KG,KB,0);
+    wedge3d(view,proj, x+fx*atk_lean,0.44f+bob,z+fz*atk_lean,0.72f,0.48f,0.50f,a,DR,DG,DB,flash);
+    prism3d(view,proj, x+fx*atk_lean,0.80f+bob,z+fz*atk_lean,0.38f,0.46f,0.28f,a,CR,CG,CB,flash);
+    prism3d(view,proj, x+fx*atk_lean,1.10f+bob,z+fz*atk_lean,0.22f,0.22f,0.22f,a,KR,KG,KB,0);
+    pyramid3d(view,proj, x+fx*atk_lean,1.26f+bob,z+fz*atk_lean,0.74f,0.16f,0.64f,a,KR,KG,KB,0);
+    prism3d(view,proj, x-rx*0.36f,0.76f+bob,z-rz*0.36f,0.14f,0.52f,0.14f,a,DR,DG,DB,0);
+    prism3d(view,proj, x+rx*0.36f,0.76f+bob,z+rz*0.36f,0.14f,0.52f,0.14f,a,DR,DG,DB,0);
+
+    float wx=x+rx*0.36f + fx*(0.35f+atk_dx);
+    float wz=z+rz*0.36f + fz*(0.35f+atk_dx);
+    float wa=a+atk_rot;
+    float wlen=(pa_state==PA_ACTIVE)?0.80f:0.60f;
+    prism3d(view,proj, wx,0.76f+bob,wz,0.06f,0.06f,0.40f,wa,SR,SG,SB,flash);
+    wedge3d(view,proj, wx+fx*0.30f,0.76f+bob,wz+fz*0.30f,0.08f,0.12f,wlen,wa,SR,SG,SB,flash);
+    if(pa_state==PA_ACTIVE)
+        pyramid3d(view,proj, wx+fx*0.60f,0.76f+bob,wz+fz*0.60f,0.12f,0.16f,0.12f,wa,1,0.9f,0.4f,0.4f);
+
+    if(player.hp < player.hp_max*0.5f)
+        box3d(view,proj, x,0.7f,z,0.3f,0.3f,0.3f,a,0.4f,0.02f,0.02f,0.3f);
+}
+
+static void draw_beast(const Actor*e,const float*view,const float*proj){
+    float x=e->x,z=e->z,a=e->angle;
+    float fx=sinf(a),fz=-cosf(a),rx=cosf(a),rz=sinf(a);
+    float R=0.68f,G=0.18f,B=0.12f,DR=R*0.55f,DG=G*0.55f,DB=B*0.55f;
+    if(e->hit_flash>0){ R=1;G=0.45f;B=0.25f; }
+    if(e->stagger_timer>0){ R=1;G=0.9f;B=0.2f; }
+    float bob=sinf(t_now*12.0f)*0.02f;
+    draw_shadow(view,proj,x,z,0.95f);
+    prism3d(view,proj,x-rx*0.20f-fx*0.15f,0.28f+bob,z-rz*0.20f-fz*0.15f,0.16f,0.42f,0.20f,a,DR,DG,DB,0);
+    prism3d(view,proj,x+rx*0.20f-fx*0.15f,0.28f+bob,z+rz*0.20f-fz*0.15f,0.16f,0.42f,0.20f,a,DR,DG,DB,0);
+    wedge3d(view,proj,x,0.55f+bob,z,0.62f,0.50f,0.50f,a,R,G,B,e->hit_flash>0?0.6f:0);
+    pyramid3d(view,proj,x-fx*0.15f,0.82f+bob,z-fz*0.15f,0.44f,0.30f,0.42f,a,DR,DG,DB,0);
+    pyramid3d(view,proj,x-fx*0.30f,0.88f+bob,z-fz*0.30f,0.16f,0.10f,0.16f,a,DR*0.7f,DG*0.7f,DB*0.7f,0);
+    pyramid3d(view,proj,x-fx*0.15f,0.92f+bob,z-fz*0.15f,0.16f,0.10f,0.16f,a,DR*0.7f,DG*0.7f,DB*0.7f,0);
+    wedge3d(view,proj,x+fx*0.48f,0.62f+bob,z+fz*0.48f,0.36f,0.30f,0.48f,a,R*1.15f,G*1.15f,B*1.15f,0);
+    pyramid3d(view,proj,x+fx*0.42f-rx*0.14f,0.80f+bob,z+fz*0.42f-rz*0.14f,0.10f,0.14f,0.10f,a,DR,DG,DB,0);
+    pyramid3d(view,proj,x+fx*0.42f+rx*0.14f,0.80f+bob,z+fz*0.42f+rz*0.14f,0.10f,0.14f,0.10f,a,DR,DG,DB,0);
+    float ep=sinf(t_now*8.0f)*0.5f+0.5f;
+    pyramid3d(view,proj,x+fx*0.52f-rx*0.10f,0.72f+bob,z+fz*0.52f-rz*0.10f,0.06f,0.06f,0.06f,a,1,0.9f,0.3f,0.3f+ep*0.4f);
+    pyramid3d(view,proj,x+fx*0.52f+rx*0.10f,0.72f+bob,z+fz*0.52f+rz*0.10f,0.06f,0.06f,0.06f,a,1,0.9f,0.3f,0.3f+ep*0.4f);
+    wedge3d(view,proj,x+fx*0.62f,0.52f+bob,z+fz*0.62f,0.26f,0.12f,0.32f,a,0.05f,0.01f,0.01f,0);
+    pyramid3d(view,proj,x+fx*0.64f-rx*0.10f,0.56f+bob,z+fz*0.64f-rz*0.10f,0.06f,0.12f,0.06f,a,0.9f,0.9f,0.85f,0.1f);
+    pyramid3d(view,proj,x+fx*0.64f+rx*0.10f,0.56f+bob,z+fz*0.64f+rz*0.10f,0.06f,0.12f,0.06f,a,0.9f,0.9f,0.85f,0.1f);
+    prism3d(view,proj,x+fx*0.30f-rx*0.22f,0.35f+bob,z+fz*0.30f-rz*0.22f,0.14f,0.44f,0.50f,a,DR,DG,DB,0);
+    prism3d(view,proj,x+fx*0.30f+rx*0.22f,0.35f+bob,z+fz*0.30f+rz*0.22f,0.14f,0.44f,0.50f,a,DR,DG,DB,0);
+    pyramid3d(view,proj,x+fx*0.55f-rx*0.22f,0.30f+bob,z+fz*0.55f-rz*0.22f,0.08f,0.10f,0.08f,a,DR*0.5f,DG*0.5f,DB*0.5f,0);
+    pyramid3d(view,proj,x+fx*0.55f+rx*0.22f,0.30f+bob,z+fz*0.55f+rz*0.22f,0.08f,0.10f,0.08f,a,DR*0.5f,DG*0.5f,DB*0.5f,0);
+}
+
+static void draw_hunter(const Actor*e,const float*view,const float*proj){
+    float x=e->x,z=e->z,a=e->angle;
+    float fx=sinf(a),fz=-cosf(a),rx=cosf(a),rz=sinf(a);
+    float R=0.60f,G=0.50f,B=0.35f,DR=0.28f,DG=0.22f,DB=0.15f;
+    if(e->hit_flash>0){ R=1;G=0.75f;B=0.45f; }
+    if(e->stagger_timer>0){ R=1;G=0.9f;B=0.2f; }
+    float bob=sinf(t_now*8.0f)*0.03f;
+    draw_shadow(view,proj,x,z,0.85f);
+    prism3d(view,proj,x-rx*0.12f,0.16f+bob,z-rz*0.12f,0.14f,0.32f,0.18f,a,DR*0.7f,DG*0.7f,DB*0.7f,0);
+    prism3d(view,proj,x+rx*0.12f,0.16f+bob,z+rz*0.12f,0.14f,0.32f,0.18f,a,DR*0.7f,DG*0.7f,DB*0.7f,0);
+    wedge3d(view,proj,x,0.58f+bob,z,0.40f,0.48f,0.30f,a,R,G,B,e->hit_flash>0?0.6f:0);
+    prism3d(view,proj,x,0.80f+bob,z,0.54f,0.12f,0.34f,a,DR,DG,DB,0);
+    pyramid3d(view,proj,x-rx*0.22f,0.88f+bob,z-rz*0.22f,0.18f,0.10f,0.18f,a,DR*0.5f,DG*0.5f,DB*0.5f,0);
+    pyramid3d(view,proj,x+rx*0.22f,0.88f+bob,z+rz*0.22f,0.18f,0.10f,0.18f,a,DR*0.5f,DG*0.5f,DB*0.5f,0);
+    prism3d(view,proj,x,0.98f+bob,z,0.24f,0.22f,0.24f,a,DR*0.8f,DG*0.8f,DB*0.8f,0);
+    pyramid3d(view,proj,x-fx*0.05f,1.10f+bob,z-fz*0.05f,0.30f,0.10f,0.28f,a,DR*0.5f,DG*0.5f,DB*0.5f,0);
+    float ep=sinf(t_now*8.0f)*0.5f+0.5f;
+    pyramid3d(view,proj,x+fx*0.12f-rx*0.06f,1.00f+bob,z+fz*0.12f-rz*0.06f,0.05f,0.05f,0.05f,a,1,0.2f,0.2f,0.3f+ep*0.4f);
+    pyramid3d(view,proj,x+fx*0.12f+rx*0.06f,1.00f+bob,z+fz*0.12f+rz*0.06f,0.05f,0.05f,0.05f,a,1,0.2f,0.2f,0.3f+ep*0.4f);
+    prism3d(view,proj,x-rx*0.30f,0.55f+bob,z-rz*0.30f,0.12f,0.60f,0.12f,a,DR,DG,DB,0);
+    prism3d(view,proj,x+rx*0.30f,0.55f+bob,z+rz*0.30f,0.12f,0.60f,0.12f,a,DR,DG,DB,0);
+    wedge3d(view,proj,x-rx*0.30f+fx*0.36f,0.36f+bob,z-rz*0.30f+fz*0.36f,0.10f,0.10f,0.48f,a,0.90f,0.82f,0.62f,0);
+    wedge3d(view,proj,x+rx*0.30f+fx*0.36f,0.36f+bob,z+rz*0.30f+fz*0.36f,0.10f,0.10f,0.48f,a,0.90f,0.82f,0.62f,0);
+}
+
+static void draw_brute(const Actor*e,const float*view,const float*proj){
+    float x=e->x,z=e->z,a=e->angle;
+    float fx=sinf(a),fz=-cosf(a),rx=cosf(a),rz=sinf(a);
+    float R=0.52f,G=0.14f,B=0.52f,DR=0.26f,DG=0.07f,DB=0.26f;
+    if(e->hit_flash>0){ R=1;G=0.45f;B=1; }
+    if(e->stagger_timer>0){ R=1;G=0.9f;B=0.2f; }
+    float bob=sinf(t_now*6.0f)*0.03f;
+    draw_shadow(view,proj,x,z,1.10f);
+    prism3d(view,proj,x-rx*0.16f,0.15f+bob,z-rz*0.16f,0.16f,0.30f,0.20f,a,DR*0.7f,DG*0.7f,DB*0.7f,0);
+    prism3d(view,proj,x+rx*0.16f,0.15f+bob,z+rz*0.16f,0.16f,0.30f,0.20f,a,DR*0.7f,DG*0.7f,DB*0.7f,0);
+    prism3d(view,proj,x,0.70f+bob,z,0.40f,0.90f,0.32f,a,R,G,B,e->hit_flash>0?0.6f:0);
+    prism3d(view,proj,x,1.18f+bob,z,0.62f,0.14f,0.42f,a,DR,DG,DB,0);
+    pyramid3d(view,proj,x,1.36f+bob,z,0.24f,0.20f,0.22f,a,DR,DG,DB,0);
+    float ep=sinf(t_now*6.0f)*0.5f+0.5f;
+    pyramid3d(view,proj,x+fx*0.10f-rx*0.06f,1.36f+bob,z+fz*0.10f-rz*0.06f,0.06f,0.06f,0.06f,a,1,0.9f,0.3f,0.3f+ep*0.4f);
+    pyramid3d(view,proj,x+fx*0.10f+rx*0.06f,1.36f+bob,z+fz*0.10f+rz*0.06f,0.06f,0.06f,0.06f,a,1,0.9f,0.3f,0.3f+ep*0.4f);
+    if(e->windup_timer>0)
+        wedge3d(view,proj,x+fx*0.12f,1.36f+bob,z+fz*0.12f,0.14f,0.16f,0.14f,a,0.05f,0.01f,0.01f,0.3f);
+    prism3d(view,proj,x-rx*0.40f,0.72f+bob,z-rz*0.40f,0.12f,0.68f,0.12f,a,DR,DG,DB,0);
+    prism3d(view,proj,x+rx*0.40f,0.72f+bob,z+rz*0.40f,0.12f,0.68f,0.12f,a,DR,DG,DB,0);
+    wedge3d(view,proj,x-rx*0.40f,0.55f+bob,z-rz*0.40f,0.10f,0.10f,0.55f,a,0.90f,0.90f,0.95f,0.1f);
+    wedge3d(view,proj,x+rx*0.40f,0.55f+bob,z+rz*0.40f,0.10f,0.10f,0.55f,a,0.90f,0.90f,0.95f,0.1f);
+}
+
+static void draw_spider(const Actor*e,const float*view,const float*proj){
+    float x=e->x,z=e->z,a=e->angle;
+    float fx=sinf(a),fz=-cosf(a),rx=cosf(a),rz=sinf(a);
+    float R=0.14f,G=0.14f,B=0.22f;
+    if(e->hit_flash>0){ R=0.8f;G=0.8f;B=1; }
+    if(e->stagger_timer>0){ R=1;G=0.9f;B=0.2f; }
+    draw_shadow(view,proj,x,z,0.70f);
+    wedge3d(view,proj,x,0.32f,z,0.50f,0.30f,0.40f,a,R,G,B,e->hit_flash>0?0.6f:0);
+    prism3d(view,proj,x-rx*0.32f+fx*0.12f,0.16f,z-rz*0.32f+fz*0.12f,0.07f,0.07f,0.50f,a,R*0.6f,G*0.6f,B*0.6f,0);
+    prism3d(view,proj,x+rx*0.32f+fx*0.12f,0.16f,z+rz*0.32f+fz*0.12f,0.07f,0.07f,0.50f,a,R*0.6f,G*0.6f,B*0.6f,0);
+    prism3d(view,proj,x-rx*0.32f-fx*0.12f,0.16f,z-rz*0.32f-fz*0.12f,0.07f,0.07f,0.50f,a,R*0.6f,G*0.6f,B*0.6f,0);
+    prism3d(view,proj,x+rx*0.32f-fx*0.12f,0.16f,z+rz*0.32f-fz*0.12f,0.07f,0.07f,0.50f,a,R*0.6f,G*0.6f,B*0.6f,0);
+    pyramid3d(view,proj,x+fx*0.20f-rx*0.08f,0.40f,z+fz*0.20f-rz*0.08f,0.10f,0.10f,0.10f,a,1,0.9f,0.3f,0.3f);
+    pyramid3d(view,proj,x+fx*0.20f+rx*0.08f,0.40f,z+fz*0.20f+rz*0.08f,0.10f,0.10f,0.10f,a,1,0.9f,0.3f,0.3f);
+}
+
+static void draw_shade(const Actor*e,const float*view,const float*proj){
+    float x=e->x,z=e->z,a=e->angle;
+    float rx=cosf(a),rz=sinf(a);
+    float R=0.22f,G=0.22f,B=0.28f;
+    if(e->hit_flash>0){ R=0.9f;G=0.9f;B=1; }
+    if(e->stagger_timer>0){ R=1;G=0.9f;B=0.2f; }
+    draw_shadow(view,proj,x,z,0.85f);
+    prism3d(view,proj,x-rx*0.12f,0.16f,z-rz*0.12f,0.14f,0.32f,0.18f,a,R*0.4f,G*0.4f,B*0.4f,0);
+    prism3d(view,proj,x+rx*0.12f,0.16f,z+rz*0.12f,0.14f,0.32f,0.18f,a,R*0.4f,G*0.4f,B*0.4f,0);
+    wedge3d(view,proj,x,0.58f,z,0.42f,0.52f,0.32f,a,R,G,B,e->hit_flash>0?0.6f:0);
+    wedge3d(view,proj,x,0.28f,z,0.54f,0.54f,0.40f,a,R*0.65f,G*0.65f,B*0.65f,0);
+    prism3d(view,proj,x,1.00f,z,0.24f,0.24f,0.24f,a,R*0.5f,G*0.5f,B*0.5f,0);
+    pyramid3d(view,proj,x,1.12f,z,0.40f,0.22f,0.38f,a,R*0.35f,G*0.35f,B*0.35f,0);
+    prism3d(view,proj,x-rx*0.28f,0.58f,z-rz*0.28f,0.10f,0.44f,0.10f,a,R*0.5f,G*0.5f,B*0.5f,0);
+    prism3d(view,proj,x+rx*0.28f,0.58f,z+rz*0.28f,0.10f,0.44f,0.10f,a,R*0.5f,G*0.5f,B*0.5f,0);
+}
+
+static void draw_gascoigne(const Actor*e,const float*view,const float*proj){
+    float x=e->x,z=e->z,a=e->angle;
+    float fx=sinf(a),fz=-cosf(a),rx=cosf(a),rz=sinf(a);
+    float R,G,B;
+    if(e->phase==1){ R=0.38f;G=0.08f;B=0.10f; }
+    else if(e->phase==2){ R=0.55f;G=0.08f;B=0.08f; }
+    else { R=0.78f;G=0.14f;B=0.04f; }
+    float DR=R*0.5f,DG=G*0.5f,DB=B*0.5f;
+    if(e->hit_flash>0){ R=1;G=0.55f;B=0.35f; }
+    if(e->stagger_timer>0){ R=1;G=0.9f;B=0.2f; }
+    draw_shadow(view,proj,x,z,1.65f);
+    prism3d(view,proj,x-rx*0.18f,0.20f,z-rz*0.18f,0.18f,0.40f,0.20f,a,DR*0.7f,DG*0.7f,DB*0.7f,0);
+    prism3d(view,proj,x+rx*0.18f,0.20f,z+rz*0.18f,0.18f,0.40f,0.20f,a,DR*0.7f,DG*0.7f,DB*0.7f,0);
+    wedge3d(view,proj,x,0.48f,z,0.68f,0.42f,0.48f,a,DR,DG,DB,0);
+    prism3d(view,proj,x,0.95f,z,0.56f,0.80f,0.40f,a,R,G,B,e->hit_flash>0?0.6f:0);
+    prism3d(view,proj,x,1.34f,z,0.72f,0.14f,0.42f,a,DR,DG,DB,0);
+    prism3d(view,proj,x,1.44f,z,0.52f,0.16f,0.42f,a,0.12f,0.18f,0.45f,0);
+    prism3d(view,proj,x,1.58f,z,0.30f,0.28f,0.30f,a,DR*0.8f,DG*0.8f,DB*0.8f,0);
+    wedge3d(view,proj,x,1.74f,z,0.68f,0.06f,0.58f,a,0.08f,0.06f,0.06f,0);
+    pyramid3d(view,proj,x,1.82f,z,0.36f,0.18f,0.34f,a,0.10f,0.08f,0.08f,0);
+    prism3d(view,proj,x-rx*0.46f,0.90f,z-rz*0.46f,0.16f,0.58f,0.16f,a,DR,DG,DB,0);
+    prism3d(view,proj,x+rx*0.46f,0.90f,z+rz*0.46f,0.16f,0.58f,0.16f,a,DR,DG,DB,0);
+    float ax=x+rx*0.46f+fx*0.45f, az=z+rz*0.46f+fz*0.45f;
+    prism3d(view,proj,ax,0.95f,az,0.08f,0.08f,0.95f,a,0.45f,0.40f,0.35f,0);
+    wedge3d(view,proj,ax+fx*0.10f,0.95f,az+fz*0.10f,0.32f,0.24f,0.08f,a,0.65f,0.65f,0.70f,0);
+    if(e->phase==3){
+        wedge3d(view,proj,x-rx*0.46f+fx*0.50f,0.78f,z-rz*0.46f+fz*0.50f,0.10f,0.10f,0.44f,a,1,0.45f,0.20f,0.3f);
+        wedge3d(view,proj,x+rx*0.46f+fx*0.50f,0.78f,z+rz*0.46f+fz*0.50f,0.10f,0.10f,0.44f,a,1,0.45f,0.20f,0.3f);
+    }
+}
+
+static void draw_micolash(const Actor*e,const float*view,const float*proj){
+    float x=e->x,z=e->z,a=e->angle;
+    float rx=cosf(a),rz=sinf(a);
+    float R=0.58f,G=0.26f,B=0.08f,DR=0.28f,DG=0.12f,DB=0.04f;
+    if(e->hit_flash>0){ R=1;G=0.65f;B=0.35f; }
+    if(e->stagger_timer>0){ R=1;G=0.9f;B=0.2f; }
+    draw_shadow(view,proj,x,z,1.75f);
+    prism3d(view,proj,x-rx*0.18f,0.18f,z-rz*0.18f,0.18f,0.38f,0.20f,a,DR*0.7f,DG*0.7f,DB*0.7f,0);
+    prism3d(view,proj,x+rx*0.18f,0.18f,z+rz*0.18f,0.18f,0.38f,0.20f,a,DR*0.7f,DG*0.7f,DB*0.7f,0);
+    wedge3d(view,proj,x,0.50f,z,0.66f,0.46f,0.46f,a,DR,DG,DB,0);
+    prism3d(view,proj,x,0.88f,z,0.58f,0.82f,0.42f,a,R,G,B,e->hit_flash>0?0.6f:0);
+    prism3d(view,proj,x,0.88f,z+0.24f,0.30f,0.46f,0.12f,a,0.55f,0.08f,0.08f,0);
+    prism3d(view,proj,x,1.28f,z,0.72f,0.12f,0.44f,a,DR,DG,DB,0);
+    prism3d(view,proj,x,1.44f,z,0.30f,0.28f,0.30f,a,DR,DG,DB,0);
+    float cx=x, cy=1.50f, cz=z, cr=0.26f;
+    prism3d(view,proj,cx-cr,cy,cz-cr,0.05f,0.42f,0.05f,a,0.25f,0.20f,0.12f,0);
+    prism3d(view,proj,cx+cr,cy,cz-cr,0.05f,0.42f,0.05f,a,0.25f,0.20f,0.12f,0);
+    prism3d(view,proj,cx-cr,cy,cz+cr,0.05f,0.42f,0.05f,a,0.25f
