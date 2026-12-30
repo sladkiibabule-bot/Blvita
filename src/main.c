@@ -1336,3 +1336,257 @@ static void draw_micolash(const Actor*e,const float*view,const float*proj){
     prism3d(view,proj,cx-cr,cy,cz-cr,0.05f,0.42f,0.05f,a,0.25f,0.20f,0.12f,0);
     prism3d(view,proj,cx+cr,cy,cz-cr,0.05f,0.42f,0.05f,a,0.25f,0.20f,0.12f,0);
     prism3d(view,proj,cx-cr,cy,cz+cr,0.05f,0.42f,0.05f,a,0.25f
+    prism3d(view,proj,cx+cr,cy,cz+cr,0.05f,0.42f,0.05f,a,0.25f,0.20f,0.12f,0);
+    wedge3d(view,proj,cx,cy+0.22f,cz,0.60f,0.06f,0.60f,a,0.18f,0.14f,0.10f,0);
+    wedge3d(view,proj,cx,cy-0.22f,cz,0.60f,0.06f,0.60f,a,0.18f,0.14f,0.10f,0);
+    prism3d(view,proj,x-rx*0.45f,0.78f,z-rz*0.45f,0.14f,0.55f,0.14f,a,DR,DG,DB,0);
+    prism3d(view,proj,x+rx*0.45f,0.78f,z+rz*0.45f,0.14f,0.55f,0.14f,a,DR,DG,DB,0);
+    prism3d(view,proj,x+rx*0.52f,0.85f,z+rz*0.52f,0.07f,1.15f,0.07f,a,0.35f,0.28f,0.12f,0);
+}
+
+static void draw_enemy(const Actor*e,const float*view,const float*proj){
+    if(!e->active) return;
+    switch(e->type){
+        case E_BEAST:  draw_beast(e,view,proj); break;
+        case E_HUNTER: draw_hunter(e,view,proj); break;
+        case E_BRUTE:  draw_brute(e,view,proj); break;
+        case E_SPIDER: draw_spider(e,view,proj); break;
+        case E_SHADE:  draw_shade(e,view,proj); break;
+        case E_BOSS:
+            if(current_level==1) draw_gascoigne(e,view,proj);
+            else                 draw_micolash(e,view,proj);
+            break;
+        case E_BOSS_BRUTE: draw_brute(e,view,proj); break;
+        case E_BOSS_YOUNG: draw_gascoigne(e,view,proj); break;
+    }
+}
+
+/* ---------- Render ---------- */
+static void render(void){
+    glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+
+    float proj[16],view[16];
+    m4_perspective(proj,1.05f,960.0f/544.0f,0.1f,80.0f);
+
+    float shx=0,shz=0;
+    if(shake_t>0){
+        shx=sinf(t_now*40.0f)*shake_amp*0.5f;
+        shz=cosf(t_now*37.0f)*shake_amp*0.5f;
+    }
+
+    float fx=sinf(player.angle), fz=-cosf(player.angle);
+    float rx=cosf(player.angle), rz=sinf(player.angle);
+    float tx=player.x - fx*4.2f + rx*0.8f;
+    float ty=3.2f;
+    float tz=player.z - fz*4.2f + rz*0.8f;
+    if(state==0){
+        tx=cosf(title_angle)*6.0f;
+        ty=2.5f;
+        tz=sinf(title_angle)*6.0f;
+    }
+    if(state==3||state==4){
+        tx=player.x - fx*5.0f;
+        ty=3.5f;
+        tz=player.z - fz*5.0f;
+    }
+    float lerp=1.0f-expf(-0.016f*10.0f);
+    cam_x+=(tx-cam_x)*lerp;
+    cam_y+=(ty-cam_y)*lerp;
+    cam_z+=(tz-cam_z)*lerp;
+
+    float ax=player.x, ay=1.0f, az=player.z;
+    if(state==0){ ax=0; ay=1.5f; az=0; }
+    float eye[3]={cam_x+shx, cam_y+shz, cam_z};
+    float at[3]={ax+shx, ay, az};
+    float up[3]={0,1,0};
+    m4_lookat(view,eye,at,up);
+
+    box3d(view,proj,0,-0.15f,0,60,0.3f,60,0,0.10f,0.10f,0.13f,0);
+
+    for(int i=0;i<decal_n;i++)
+        box3da(view,proj,decals[i].x,-0.05f,decals[i].z,
+               decals[i].r*1.2f,0.05f,decals[i].r*1.2f,0,0.35f,0.02f,0.02f,1.0f,0);
+
+    for(int i=0;i<N_PROP;i++){
+        float px=props[i][0], pz=props[i][1];
+        float ph=props[i][2], ps=props[i][3];
+        int pt=(int)props[i][4];
+        if(pt==0){
+            box3d(view,proj,px,ph*0.5f,pz,ps,ph,ps,0,0.14f,0.12f,0.16f,0);
+            box3d(view,proj,px,ph+0.2f,pz,ps*1.5f,0.4f,ps*1.5f,0,0.12f,0.10f,0.14f,0);
+        } else if(pt==1){
+            box3d(view,proj,px,ph*0.5f,pz,ps,ph,ps,0,0.10f,0.08f,0.12f,0);
+            box3d(view,proj,px,ph+0.3f,pz,0.15f,0.6f,0.15f,0,0.08f,0.06f,0.10f,0);
+            box3d(view,proj,px,ph+0.5f,pz,0.6f,0.15f,0.15f,0,0.08f,0.06f,0.10f,0);
+        } else if(pt==2){
+            box3d(view,proj,px,ph*0.5f,pz,ps,ph,ps,0,0.12f,0.10f,0.14f,0);
+            box3d(view,proj,px+ps*0.5f,ph*0.7f,pz,0.05f,0.8f,0.5f,0,0.02f,0.02f,0.05f,0);
+        } else if(pt==3){
+            box3d(view,proj,px,ph*0.5f,pz,ps,ph,ps,0,0.15f,0.12f,0.10f,0);
+            float p=sinf(t_now*8.0f+i)*0.5f+0.5f;
+            box3d(view,proj,px,ph+0.2f,pz,0.25f,0.25f,0.25f,0,1.0f,0.85f,0.3f,0.3f+p*0.5f);
+        } else if(pt==4){
+            box3d(view,proj,px,ph*0.5f,pz,ps,ph,ps,0,0.10f,0.08f,0.10f,0);
+        } else if(pt==5){
+            float p=sinf(t_now*2.0f+i)*0.5f+0.5f;
+            box3d(view,proj,px,ph,pz,ps*1.2f,2.5f,0.1f,0,0.8f,0.2f,0.2f,0.3f+p*0.4f);
+            box3d(view,proj,px,ph,pz,ps*0.6f,1.2f,0.12f,0,0.2f,0.3f,0.9f,0.3f+p*0.4f);
+        } else if(pt==6){
+            float tilt = (props[i][5]==1||props[i][5]==3) ? 0.15f : 0.0f;
+            float ry = (props[i][5]==2||props[i][5]==3) ? tilt : 0.0f;
+            box3d(view,proj,px,ph*0.5f,pz,ps*2.0f,ph,ps*0.8f,ry,0.08f,0.07f,0.09f,0);
+            for(int w=0;w<3;w++){
+                float wy=ph*(0.3f+w*0.25f);
+                box3d(view,proj,px,wy,pz+ps*0.4f,0.5f,0.7f,0.05f,ry,0.9f,0.75f,0.3f,0.2f);
+            }
+            box3d(view,proj,px,1.0f,pz+ps*0.4f,0.7f,1.4f,0.05f,ry,0.02f,0.02f,0.03f,0);
+        } else if(pt==7){
+            for(int s=0;s<6;s++)
+                box3d(view,proj,px,0.15f+s*0.25f,pz+s*0.5f,1.5f,0.2f,0.5f,0,0.14f,0.12f,0.15f,0);
+        } else if(pt==8){
+            box3d(view,proj,px,ph*0.5f,pz,ps,ph,ps,0,0.18f,0.16f,0.20f,0);
+            box3d(view,proj,px,ph+0.2f,pz,ps*0.8f,0.3f,ps*0.8f,0,0.20f,0.18f,0.22f,0);
+            box3d(view,proj,px,ph*0.8f,pz,ps*2.2f,0.1f,ps*0.4f,0,0.22f,0.20f,0.24f,0);
+        } else if(pt==9){
+            box3d(view,proj,px,ph*0.5f,pz,ps,ph,ps*0.3f,0,0.16f,0.14f,0.18f,0);
+            box3d(view,proj,px,ph+0.05f,pz,ps*0.6f,0.1f,ps*0.2f,0,0.20f,0.18f,0.22f,0);
+        } else if(pt==10){
+            box3d(view,proj,px,ph*0.5f,pz,ps,ph,ps*0.4f,0,0.20f,0.14f,0.10f,0);
+            box3d(view,proj,px,ph+0.1f,pz,ps,0.1f,ps*0.3f,0,0.24f,0.18f,0.14f,0);
+        } else if(pt==11){
+            if(props[i][5]==1){
+                box3d(view,proj,px-ps,ph,pz-ps,0.05f,2,0.05f,0,0.12f,0.10f,0.08f,0);
+                box3d(view,proj,px+ps,ph,pz-ps,0.05f,2,0.05f,0,0.12f,0.10f,0.08f,0);
+                box3d(view,proj,px-ps,ph,pz+ps,0.05f,2,0.05f,0,0.12f,0.10f,0.08f,0);
+                box3d(view,proj,px+ps,ph,pz+ps,0.05f,2,0.05f,0,0.12f,0.10f,0.08f,0);
+                box3d(view,proj,px,ph+1.0f,pz,ps*2.1f,0.05f,ps*2.1f,0,0.14f,0.12f,0.10f,0);
+                box3d(view,proj,px,ph-1.0f,pz,ps*2.1f,0.05f,ps*2.1f,0,0.14f,0.12f,0.10f,0);
+                box3d(view,proj,px,ph*0.5f,pz,0.3f,0.6f,0.2f,0,0.55f,0.52f,0.48f,0);
+            } else {
+                box3d(view,proj,px,ph,pz,0.05f,0.05f,2.0f,0,0.35f,0.35f,0.40f,0);
+                box3d(view,proj,px,ph,pz,2.0f,0.05f,0.05f,0,0.35f,0.35f,0.40f,0);
+                box3d(view,proj,px,ph,pz,0.05f,2.0f,0.05f,0,0.35f,0.35f,0.40f,0);
+            }
+        }
+    }
+
+    /* NPC-кукла */
+    {
+        float bob=sinf(t_now*4.0f)*0.03f;
+        box3d(view,proj,npc_x,0.5f+bob,npc_z,0.4f,1.0f,0.4f,0,0.15f,0.10f,0.20f,0);
+        box3d(view,proj,npc_x,1.1f+bob,npc_z,0.5f,0.1f,0.5f,0,0.20f,0.15f,0.30f,0);
+        box3d(view,proj,npc_x,1.3f+bob,npc_z,0.3f,0.3f,0.3f,0,0.10f,0.08f,0.15f,0);
+    }
+
+    /* Фонарь */
+    box3d(view,proj,lantern_x,1.0f,lantern_z,0.4f,2.0f,0.4f,0,0.10f,0.08f,0.06f,0);
+    {
+        float lp=sinf(t_now*4.0f)*0.5f+0.5f;
+        box3d(view,proj,lantern_x,2.2f,lantern_z,0.3f,0.3f,0.3f,0,1.0f,0.85f,0.3f,0.3f+lp*0.5f);
+        for(int i=0;i<5;i++){
+            float p=sinf(t_now*3.0f+i)*0.5f+0.5f;
+            box3d(view,proj,lantern_x+(i-2)*0.1f,2.7f+p*0.3f,lantern_z,0.05f,0.05f,0.05f,0,1,0.85f,0.3f,0.3f+p*0.5f);
+        }
+    }
+
+    /* Игрок и враги */
+    if(state==1) draw_player(view,proj);
+    for(int i=0;i<N_ENEMY;i++)
+        if(enemies[i].alive && enemies[i].active) draw_enemy(&enemies[i],view,proj);
+
+    /* Вспышки A Call Beyond */
+    for(int i=0;i<N_ENEMY;i++){
+        if(enemies[i].aoe_flash>0){
+            box3da(view,proj,enemies[i].aoe_x,1.0f,enemies[i].aoe_z,
+                   5.0f,5.0f,5.0f,0,1,1,1,0.5f,0);
+        }
+    }
+
+    /* Частицы */
+    for(int i=0;i<part_n;i++){
+        Part*p=&parts[i];
+        float s=p->ember?0.10f:0.15f*(p->life/0.7f);
+        if(s>0.01f){
+            if(p->yellow) box3d(view,proj,p->x,p->y,p->z,s,s,s,0,1,0.8f,0.25f,0);
+            else if(p->rain) box3da(view,proj,p->x,p->y,p->z,0.03f,0.4f,0.03f,0,0.6f,0.7f,0.9f,0.5f,0);
+            else box3d(view,proj,p->x,p->y,p->z,s,s,s,0,0.5f,0.05f,0.05f,0);
+        }
+    }
+
+    /* --- 2D HUD --- */
+    glDisable(GL_DEPTH_TEST);
+    float ortho[16]; m4_ortho(ortho,0,960,544,0,-1,1);
+
+    if(state==0){
+        box2d(ortho,0,0,960,544,0.02f,0.02f,0.04f,0.0f,0);
+    } else if(state==1){
+        box2d(ortho,0,0,960,30,0,0,0,0.7f,0);
+        box2d(ortho,0,514,960,30,0,0,0,0.7f,0);
+        box2d(ortho,0,0,30,544,0,0,0,0.7f,0);
+        box2d(ortho,930,0,30,544,0,0,0,0.7f,0);
+        if(player.hp/player.hp_max<0.3f){
+            float a=(0.3f-player.hp/player.hp_max)/0.3f*0.55f;
+            box2d(ortho,0,0,960,544,0.6f,0.0f,0.0f,a,0);
+        }
+        bar2d(ortho,20,20,260,18,player.hp/player.hp_max,0.8f,0.15f,0.15f);
+        if(player.rally_hp>0)
+            bar2d(ortho,20+260*(player.hp/player.hp_max),20,
+                  260*(player.rally_hp/player.hp_max),18,0.95f,0.85f,0.15f);
+        float sf=player.stam_delay>0?0.35f:0.9f;
+        float sv=player.stam/player.stam_max;
+        bar2d(ortho,20,46,200,10,sv,sf,0.75f,0.15f);
+        if(player.stam_delay>0){
+            float p=sinf(t_now*20.0f)*0.5f+0.5f;
+            box2d(ortho,20,46,200*sv,10,1.0f,0.75f,0.15f,0.3f+p*0.3f,0);
+        }
+        for(int i=0;i<(int)blood_vials;i++)
+            box2d(ortho,20+i*18,70,14,14,0.7f,0.15f,0.15f,1.0f,0);
+        for(int i=0;i<(int)bullets;i++)
+            box2d(ortho,20+i*10,90,6,14,0.85f,0.85f,0.4f,1.0f,0);
+        if(trick_mode==2) box2d(ortho,260,20,30,10,0.95f,0.55f,0.1f,1.0f,0);
+        else if(trick_mode==1) box2d(ortho,260,20,24,10,0.6f,0.6f,0.7f,1.0f,0);
+        else box2d(ortho,260,20,18,10,0.5f,0.5f,0.95f,1.0f,0);
+
+        for(int i=0;i<N_ENEMY;i++){
+            if(!enemies[i].alive || !enemies[i].active) continue;
+            if(enemies[i].type!=E_BOSS && enemies[i].type!=E_BOSS_BRUTE && enemies[i].type!=E_BOSS_YOUNG){
+                float x=620+i*8;
+                if(x>920) break;
+                bar2d(ortho,x,20,6,4,enemies[i].hp_show,0.8f,0.15f,0.15f);
+            } else {
+                box2d(ortho,280,500,400,16,0.06f,0.06f,0.08f,1.0f,0);
+                box2d(ortho,280,500,400*(enemies[i].hp/enemies[i].hp_max),16,0.8f,0.15f,0.15f,1.0f,0);
+            }
+        }
+    } else if(state==3){
+        float p=sinf(state_timer*4.0f)*0.5f+0.5f;
+        box2d(ortho,0,250,960,44,0.6f,0.05f,0.05f,0.85f,0);
+        box2d(ortho,300,262,360,20,1.0f,0.9f,0.9f,0.5f+p*0.5f,0);
+        box2d(ortho,280,240,20,60,0.8f,0.1f,0.1f,1.0f,0);
+        box2d(ortho,660,240,20,60,0.8f,0.1f,0.1f,1.0f,0);
+    } else if(state==2){
+        box2d(ortho,0,0,960,544,0.4f,0,0,0.6f,0);
+        box2d(ortho,330,220,300,40,0.5f,0.05f,0.05f,1.0f,0);
+        box2d(ortho,380,300,200,8,0.7f,0.5f,0.5f,1.0f,0);
+    } else if(state==4){
+        float t=fminf(state_timer*0.3f,1.0f);
+        box2d(ortho,0,0,960,180,1.0f,0.85f,0.55f,t*0.7f,0);
+        box2d(ortho,0,180,960,120,0.95f,0.65f,0.35f,t*0.5f,0);
+        float sx=480, sy=200+t*40;
+        float sp=sinf(state_timer*1.5f)*0.3f+0.7f;
+        box2d(ortho,sx-60,sy-60,120,120,1.0f,0.9f,0.6f,sp*t,0);
+        box2d(ortho,sx-30,sy-30,60,60,1.0f,1.0f,0.85f,t,0);
+    }
+
+    if(paused){
+        box2d(ortho,0,0,960,544,0,0,0,0.7f,0);
+        box2d(ortho,380,240,200,60,0.9f,0.9f,0.9f,0.15f,0);
+    }
+    if(flash_screen>0){
+        float a=fminf(flash_screen,1.0f)*0.4f;
+        box2d(ortho,0,0,960,544,1.0f,1.0f,1.0f,a,0);
+    }
+
+    glEnable(GL_DEPTH_TEST);
+    vglSwapBuffers(GL_FALSE);
+}
