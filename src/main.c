@@ -565,3 +565,567 @@ static void next_level(void){
         state=4; state_timer=0;
     }
 }
+/* ---------- Update ---------- */
+static void update(float dt,const SceCtrlData*pad,const SceCtrlData*prev){
+    t_now+=dt; title_pulse+=dt;
+    flash_screen *= expf(-dt*6.0f);
+    if(flash_screen<0.01f) flash_screen=0;
+    if(portal_glow>0) portal_glow=fmaxf(portal_glow-dt*0.5f,0.0f);
+
+    int c_cross=(pad->buttons&SCE_CTRL_CROSS)&&!(prev->buttons&SCE_CTRL_CROSS);
+    int c_circ =(pad->buttons&SCE_CTRL_CIRCLE)&&!(prev->buttons&SCE_CTRL_CIRCLE);
+    int c_sq   =(pad->buttons&SCE_CTRL_SQUARE)&&!(prev->buttons&SCE_CTRL_SQUARE);
+    int c_tri  =(pad->buttons&SCE_CTRL_TRIANGLE)&&!(prev->buttons&SCE_CTRL_TRIANGLE);
+    int c_lt   =(pad->buttons&SCE_CTRL_LTRIGGER)&&!(prev->buttons&SCE_CTRL_LTRIGGER);
+    int c_rt   =(pad->buttons&SCE_CTRL_RTRIGGER)&&!(prev->buttons&SCE_CTRL_RTRIGGER);
+    int c_sel  =(pad->buttons&SCE_CTRL_SELECT)&&!(prev->buttons&SCE_CTRL_SELECT);
+    int c_start=(pad->buttons&SCE_CTRL_START)&&!(prev->buttons&SCE_CTRL_START);
+
+    /* ---- TITLE ---- */
+    if(state==0){
+        g_fog[0]=0.02f; g_fog[1]=0.02f; g_fog[2]=0.04f;
+        g_fog_start=12.0f; g_fog_end=40.0f;
+        title_angle+=dt*0.3f;
+        if(c_cross){ reset(); state=3; state_timer=0; }
+        return;
+    }
+
+    /* ---- BOSS INTRO ---- */
+    if(state==3){
+        state_timer+=dt;
+        g_fog[0]=0.10f; g_fog[1]=0.02f; g_fog[2]=0.02f;
+        g_fog_start=10.0f; g_fog_end=30.0f;
+        audio_track=4;
+        if(state_timer>2.5f) state=1;
+        return;
+    }
+
+    /* ---- WIN ---- */
+    if(state==4){
+        state_timer+=dt;
+        float t=fminf(state_timer*0.3f,1.0f);
+        g_fog[0]=0.02f + t*0.35f;
+        g_fog[1]=0.02f + t*0.20f;
+        g_fog[2]=0.03f + t*0.05f;
+        g_fog_start=15.0f - t*10.0f;
+        g_fog_end=45.0f - t*25.0f;
+        audio_track=5;
+        if(c_cross && state_timer>3.0f){ reset(); state=0; }
+        return;
+    }
+
+    /* ---- LOSE ---- */
+    if(state==2){
+        state_timer+=dt;
+        g_fog[0]=0.12f; g_fog[1]=0.0f; g_fog[2]=0.0f;
+        audio_track=6;
+        if(c_cross){ reset(); state=1; state_timer=0; }
+        return;
+    }
+
+    /* ---- PAUSE ---- */
+    if(c_start){ paused=!paused; return; }
+    if(paused) return;
+
+    /* ---- PLAY ---- */
+    audio_track=current_level+1;
+    if(intro_timer>0){ intro_timer-=dt; audio_track=4; }
+
+    if(player.atk_cd>0) player.atk_cd-=dt;
+    if(player.dodge_cd>0) player.dodge_cd-=dt;
+    if(player.hit_flash>0) player.hit_flash-=dt;
+    if(player.rally_timer>0){
+        player.rally_timer-=dt;
+        if(player.rally_timer<=0) player.rally_hp=0;
+    }
+    if(shake_t>0){ shake_t-=dt; if(shake_t<=0) shake_amp=0; }
+    if(vial_timer>0){
+        vial_timer-=dt;
+        if(vial_timer<=0){
+            player.hp=fminf(player.hp+60.0f,player.hp_max);
+            player.hit_flash=0.35f;
+        }
+    }
+    if(player.stam_delay>0) player.stam_delay-=dt;
+    else player.stam=fminf(player.stam+28.0f*dt,player.stam_max);
+
+    /* активация врагов по радиусу */
+    for(int i=0;i<N_ENEMY;i++){
+        if(!enemies[i].alive) continue;
+        float d=d2(player.x,player.z,enemies[i].x,enemies[i].z);
+        if(d<25.0f) enemies[i].active=1;
+        else if(d>30.0f) enemies[i].active=0;
+    }
+
+    float lx=(pad->lx-128.0f)/128.0f, ly=(pad->ly-128.0f)/128.0f;
+    if(fabsf(lx)<0.15f) lx=0;
+    if(fabsf(ly)<0.15f) ly=0;
+    float llen=sqrtf(lx*lx+ly*ly);
+    if(llen>1.0f){ lx/=llen; ly/=llen; llen=1.0f; }
+
+    /* lock-on */
+    if(c_lt){
+        if(lock_target>=0) lock_target=-1;
+        else{
+            float best=999; int bi=-1;
+            for(int i=0;i<N_ENEMY;i++) if(enemies[i].alive && enemies[i].active){
+                float d=d2(player.x,player.z,enemies[i].x,enemies[i].z);
+                if(d<best){ best=d; bi=i; }
+            }
+            lock_target=bi;
+        }
+    }
+    if(lock_target>=0 && (!enemies[lock_target].alive || !enemies[lock_target].active)){
+        float best=999; int bi=-1;
+        for(int i=0;i<N_ENEMY;i++) if(enemies[i].alive && enemies[i].active){
+            float d=d2(player.x,player.z,enemies[i].x,enemies[i].z);
+            if(d<best){ best=d; bi=i; }
+        }
+        lock_target=bi;
+    }
+
+    /* dodge */
+    if(c_circ && player.dodge_cd<=0 && player.stam>=25
+       && pa_state==PA_IDLE && vial_timer<=0){
+        player.stam-=25; player.stam_delay=0.55f;
+        player.dodge_cd=0.45f; player.dodge_anim=0.45f;
+        float dx,dz;
+        if(llen>0.1f){ dx=lx/llen; dz=-ly/llen; }
+        else          { dx=sinf(player.angle); dz=-cosf(player.angle); }
+        player.dodge_dx=dx; player.dodge_dz=dz;
+    }
+    if(player.dodge_anim>0) player.dodge_anim-=dt;
+
+    /* движение */
+    if(player.dodge_anim>0.10f){
+        player.x+=player.dodge_dx*15.0f*dt;
+        player.z+=player.dodge_dz*15.0f*dt;
+    } else if(pa_state==PA_IDLE){
+        player.x+=lx*player.speed*dt;
+        player.z-=ly*player.speed*dt;
+    }
+
+    /* поворот */
+    if(pa_state==PA_IDLE){
+        if(lock_target>=0){
+            float dx=enemies[lock_target].x-player.x;
+            float dz=enemies[lock_target].z-player.z;
+            float ta=atan2f(dx,-dz);
+            float diff=ta-player.angle;
+            while(diff>3.14159f) diff-=6.28318f;
+            while(diff<-3.14159f) diff+=6.28318f;
+            player.angle+=diff*fminf(dt*14.0f,1.0f);
+        } else if(llen>0.1f){
+            float ta=atan2f(lx,-ly);
+            float diff=ta-player.angle;
+            while(diff>3.14159f) diff-=6.28318f;
+            while(diff<-3.14159f) diff+=6.28318f;
+            player.angle+=diff*fminf(dt*12.0f,1.0f);
+        }
+    }
+
+    /* AABB-коллизии с домами */
+    for(int i=0;i<N_PROP;i++){
+        if((int)props[i][4]!=6) continue;
+        float px=props[i][0], pz=props[i][1];
+        float ps=props[i][3];
+        float half=ps*1.0f;
+        if(player.x>px-half && player.x<px+half
+           && player.z>pz-half && player.z<pz+half){
+            float dx=player.x-px;
+            float dz=player.z-pz;
+            if(fabsf(dx)>fabsf(dz)){
+                if(dx>0) player.x=px+half; else player.x=px-half;
+            } else {
+                if(dz>0) player.z=pz+half; else player.z=pz-half;
+            }
+        }
+    }
+
+    /* границы арены */
+    if(player.x<-16) player.x=-16;
+    if(player.x> 16) player.x= 16;
+    if(player.z< -6) player.z= -6;
+    if(player.z> 44) player.z= 44;
+
+    /* атака */
+    if(c_cross && pa_state==PA_IDLE && player.stam>=20 && player.dodge_anim<=0){
+        pa_state=PA_WINDUP; pa_t=0; pa_type=trick_mode;
+        player.stam-=20; player.stam_delay=0.55f;
+        last_attack_time=t_now; vial_timer=0;
+    }
+    if(pa_state==PA_WINDUP){
+        pa_t+=dt;
+        float windup = pa_type ? 0.20f : 0.10f;
+        if(pa_t>=windup){
+            pa_state=PA_ACTIVE; pa_t=0;
+            float range = pa_type ? 3.8f : 2.2f;
+            float dmg   = player.damage * (pa_type ? 1.5f : 0.73f);
+            float stag  = pa_type ? 15.0f : 25.0f;
+            float fx=sinf(player.angle), fz=-cosf(player.angle);
+            for(int i=0;i<N_ENEMY;i++){
+                if(!enemies[i].alive || !enemies[i].active) continue;
+                float dx=enemies[i].x-player.x;
+                float dz=enemies[i].z-player.z;
+                float d=sqrtf(dx*dx+dz*dz);
+                if(d<range+enemies[i].size){
+                    float dot=(dx*fx+dz*fz)/(d+0.001f);
+                    float dmg_final=dmg;
+                    if(dot<-0.5f && enemies[i].windup_timer<=0 && enemies[i].stagger_timer<=0){
+                        dmg_final=dmg*2.5f;
+                        pa_backstab=1;
+                    }
+                    if(dot>0.15f || pa_backstab){
+                        damage_enemy(&enemies[i],dmg_final);
+                        enemies[i].stagger_meter+=stag;
+                        if(enemies[i].stagger_meter>=100.0f && enemies[i].stagger_timer<=0){
+                            enemies[i].stagger_timer=1.2f;
+                            enemies[i].stagger_meter=0;
+                            enemies[i].hit_flash=0.4f;
+                        }
+                        if(player.rally_timer>0 && player.rally_hp>0){
+                            float h=fminf(player.rally_hp,10.0f);
+                            player.hp=fminf(player.hp+h,player.hp_max);
+                            player.rally_hp-=h;
+                        }
+                    }
+                }
+            }
+            audio_sfx=1; audio_sfx_t=0;
+        }
+    }
+    if(pa_state==PA_ACTIVE){ pa_state=PA_RECOVER; pa_t=0; }
+    if(pa_state==PA_RECOVER){
+        pa_t+=dt;
+        float recover = pa_type ? 0.34f : 0.14f;
+        if(pa_t>=recover) pa_state=PA_IDLE;
+    }
+
+    /* Select — смена оружия */
+    if(c_sel){ trick_mode++; if(trick_mode>2) trick_mode=0; }
+
+    /* парирование */
+    if(c_rt && player.atk_cd<=0 && bullets>0 && pa_state==PA_IDLE){
+        bullets-=1; player.atk_cd=0.35f;
+        float fx=sinf(player.angle), fz=-cosf(player.angle);
+        audio_sfx=2; audio_sfx_t=0;
+        for(int i=0;i<N_ENEMY;i++){
+            if(!enemies[i].alive || !enemies[i].active) continue;
+            float dx=enemies[i].x-player.x;
+            float dz=enemies[i].z-player.z;
+            float d=sqrtf(dx*dx+dz*dz);
+            if(d<4.5f){
+                float dot=(dx*fx+dz*fz)/(d+0.001f);
+                if(dot>0.4f && enemies[i].windup_timer>0){
+                    enemies[i].stagger_timer=2.5f;
+                    enemies[i].windup_timer=0;
+                    enemies[i].hit_flash=0.4f;
+                    flash_screen=0.4f;
+                    shake(0.2f,0.2f);
+                }
+            }
+        }
+    }
+
+    /* visceral */
+    if(c_tri && player.atk_cd<=0 && player.stam>=20){
+        for(int i=0;i<N_ENEMY;i++){
+            if(!enemies[i].alive || enemies[i].stagger_timer<=0) continue;
+            float dx=enemies[i].x-player.x, dz=enemies[i].z-player.z;
+            float d=sqrtf(dx*dx+dz*dz);
+            if(d<3.0f){
+                player.stam-=20; player.stam_delay=0.55f;
+                player.atk_cd=0.6f;
+                enemies[i].stagger_timer=0.3f;
+                damage_enemy(&enemies[i],130.0f);
+                player.hp=fminf(player.hp+25.0f,player.hp_max);
+                player.rally_hp=0;
+                flash_screen=0.4f;
+                shake(0.5f,0.5f);
+                audio_sfx=3; audio_sfx_t=0;
+                break;
+            }
+        }
+    }
+
+    /* склянка */
+    if(c_sq && blood_vials>0 && player.hp<player.hp_max && vial_timer<=0){
+        blood_vials-=1; vial_timer=0.45f;
+    }
+
+    /* шкатулка */
+    if(current_level==1 && music_box>0 && !music_box_used
+       && (pad->buttons&SCE_CTRL_SQUARE) && (pad->buttons&SCE_CTRL_TRIANGLE)){
+        for(int i=0;i<N_ENEMY;i++){
+            if(!enemies[i].alive || enemies[i].type!=E_BOSS) continue;
+            float d=d2(player.x,player.z,enemies[i].x,enemies[i].z);
+            if(d<5.0f){
+                enemies[i].stagger_timer=1.8f;
+                enemies[i].phase=3;
+                enemies[i].speed=3.2f;
+                enemies[i].damage=38;
+                enemies[i].atk_cd_max=0.9f;
+                music_box=0; music_box_used=1;
+                flash_screen=0.5f; shake(0.4f,0.4f);
+                audio_sfx=6; audio_sfx_t=0;
+                break;
+            }
+        }
+    }
+
+    /* NPC */
+    npc_near=0;
+    float dn=d2(player.x,player.z,npc_x,npc_z);
+    if(dn<2.5f){
+        npc_near=1;
+        if(c_tri && echo>=60 && upgrade<5){
+            echo-=60; upgrade++;
+            player.damage=30.0f*(1.0f+0.08f*upgrade);
+            flash_screen=0.3f; shake(0.2f,0.2f);
+        }
+    }
+
+    /* фонарь */
+    float dl=d2(player.x,player.z,lantern_x,lantern_z);
+    if(dl<2.5f && c_tri && !lantern_lit){
+        lantern_lit=1; flash_screen=0.3f;
+        player.hp=player.hp_max;
+        player.rally_hp=0; player.rally_timer=0;
+        player.stam_delay=0; player.dodge_cd=0; player.atk_cd=0;
+        pa_state=PA_IDLE; pa_t=0; vial_timer=0; lock_target=-1;
+        blood_vials=5; bullets=10;
+        spawn_level();
+    }
+
+    /* секреты */
+    for(int i=0;i<N_SECRET;i++){
+        if(secret_opened[i]) continue;
+        float ds=d2(player.x,player.z,secret_pos[i][0],secret_pos[i][1]);
+        if(ds<4.0f && c_cross){
+            secret_opened[i]=1;
+            blood_vials+=2;
+            flash_screen=0.3f;
+        }
+    }
+
+    /* настройка secret_pos */
+    if(current_level==0){
+        secret_pos[0][0]=-15;secret_pos[0][1]=12;
+        secret_pos[1][0]= 15;secret_pos[1][1]=24;
+        secret_pos[2][0]=-12;secret_pos[2][1]=32;
+        secret_pos[3][0]= 12;secret_pos[3][1]=32;
+        secret_pos[4][0]=-14;secret_pos[4][1]=20;
+        secret_pos[5][0]= 14;secret_pos[5][1]=20;
+    } else if(current_level==1){
+        secret_pos[0][0]=-14;secret_pos[0][1]=20;
+        secret_pos[1][0]= 14;secret_pos[1][1]=32;
+        secret_pos[2][0]=-12;secret_pos[2][1]=12;
+        secret_pos[3][0]= 12;secret_pos[3][1]=12;
+        secret_pos[4][0]=-10;secret_pos[4][1]=40;
+        secret_pos[5][0]= 10;secret_pos[5][1]=40;
+    } else {
+        secret_pos[0][0]=-14;secret_pos[0][1]=20;
+        secret_pos[1][0]= 14;secret_pos[1][1]=30;
+        secret_pos[2][0]=-12;secret_pos[2][1]=14;
+        secret_pos[3][0]= 12;secret_pos[3][1]=14;
+        secret_pos[4][0]=-10;secret_pos[4][1]=38;
+        secret_pos[5][0]= 10;secret_pos[5][1]=38;
+    }
+
+    /* ИИ врагов */
+    for(int i=0;i<N_ENEMY;i++){
+        Actor*e=&enemies[i];
+        if(!e->alive || !e->active) continue;
+        if(e->atk_cd>0) e->atk_cd-=dt;
+        if(e->hit_flash>0) e->hit_flash-=dt;
+        if(e->aoe_flash>0) e->aoe_flash-=dt;
+        if(e->teleport_cd>0) e->teleport_cd-=dt;
+        e->hp_show+=((e->hp/e->hp_max)-e->hp_show)*(1.0f-expf(-dt*8.0f));
+        if(e->stagger_timer>0){
+            e->stagger_timer-=dt;
+            e->vx=0; e->vz=0;
+            continue;
+        }
+
+        /* фазы Гаскойна */
+        if(e->type==E_BOSS && current_level==1){
+            if(e->phase==1 && e->hp<=e->hp_max*0.60f){
+                e->phase=2; e->speed=3.0f; e->damage=34; e->atk_cd_max=1.3f;
+                e->stagger_timer=0.7f;
+                shake(0.6f,0.6f); flash_screen=0.5f;
+            }
+            if(e->phase==2 && e->hp<=e->hp_max*0.30f){
+                e->phase=3; e->speed=3.2f; e->damage=38; e->atk_cd_max=0.9f;
+                e->stagger_timer=0.7f;
+                shake(0.9f,0.9f); flash_screen=0.7f;
+            }
+        }
+
+        float dx=player.x-e->x, dz=player.z-e->z;
+        float d=sqrtf(dx*dx+dz*dz);
+        e->angle=atan2f(dx,dz);
+
+        /* slamming */
+        if(e->type==E_BOSS && e->phase>=2 && !e->is_slamming
+           && d<4.0f && e->atk_cd<=0 && e->windup_timer<=0){
+            e->is_slamming=1;
+            e->windup_timer=0.9f;
+            e->atk_cd=2.2f;
+            e->slam_x=e->x; e->slam_z=e->z;
+            e->hit_flash=0.5f;
+        }
+        if(e->is_slamming){
+            e->vx=0; e->vz=0;
+            if(e->windup_timer>0){
+                e->windup_timer-=dt;
+                if(e->windup_timer<=0){
+                    float sd=d2(player.x,player.z,e->slam_x,e->slam_z);
+                    if(sd<6.0f) damage_player(e->damage*1.5f);
+                    shake(0.7f,0.5f); flash_screen=0.4f;
+                    e->is_slamming=0;
+                }
+            }
+            continue;
+        }
+
+        /* charge */
+        if(e->type==E_BOSS && e->phase==3 && e->charge_timer<=0
+           && d>4.0f && d<10.0f && e->atk_cd<=0){
+            e->charge_dx=dx/(d+0.001f);
+            e->charge_dz=dz/(d+0.001f);
+            e->charge_timer=0.55f;
+            e->atk_cd=1.8f;
+            e->hit_flash=0.35f;
+        }
+        if(e->charge_timer>0){
+            e->x+=e->charge_dx*14.0f*dt;
+            e->z+=e->charge_dz*14.0f*dt;
+            e->charge_timer-=dt;
+            e->vx=0; e->vz=0;
+            if(d<2.2f) damage_player(e->damage);
+            continue;
+        }
+
+        /* Миколаш — телепорт */
+        if(e->type==E_BOSS && current_level==2 && e->teleport_cd<=0
+           && d<6.0f && e->is_fleeing){
+            e->x = (rand()%2==0)?-8.0f:8.0f;
+            e->z = 10.0f + (rand()%20);
+            e->teleport_cd=3.5f;
+            e->hit_flash=0.4f;
+            flash_screen=0.2f;
+            e->vx=0; e->vz=0;
+            audio_sfx=2; audio_sfx_t=0;
+        }
+
+        /* Augur / A Call Beyond */
+        if(e->type==E_BOSS && current_level==2 && e->atk_cd<=0 && d<4.0f){
+            e->aoe_flash=0.2f;
+            damage_player(e->damage);
+            e->atk_cd=e->atk_cd_max;
+            flash_screen=0.2f;
+        }
+        if(e->type==E_BOSS && current_level==2 && !e->aoe_active
+           && d>4.0f && d<10.0f && e->atk_cd<=0){
+            e->aoe_active=1; e->aoe_timer=1.2f;
+            e->aoe_x=e->x; e->aoe_z=e->z;
+            e->atk_cd=2.5f; e->hit_flash=0.5f;
+        }
+        if(e->aoe_active){
+            e->aoe_timer-=dt;
+            e->vx=0; e->vz=0;
+            if(e->aoe_timer<=0){
+                float sd=d2(player.x,player.z,e->aoe_x,e->aoe_z);
+                if(sd<4.5f) damage_player(e->damage*1.2f);
+                e->aoe_flash=0.2f;
+                shake(0.7f,0.5f); flash_screen=0.4f;
+                e->aoe_active=0;
+            }
+            continue;
+        }
+
+        /* lunge охотника */
+        if(e->type==E_HUNTER && !e->is_lunging && e->lunge_timer<=0
+           && d>3.0f && d<6.0f && e->atk_cd<=0){
+            e->lunge_dx=dx/(d+0.001f);
+            e->lunge_dz=dz/(d+0.001f);
+            e->lunge_timer=0.6f;
+            e->is_lunging=2;
+            e->atk_cd=1.5f;
+            e->hit_flash=0.5f;
+        }
+        if(e->is_lunging==2){
+            e->lunge_timer-=dt;
+            e->vx=0; e->vz=0;
+            e->hit_flash=0.6f;
+            if(e->lunge_timer<=0){ e->is_lunging=1; e->lunge_timer=0.5f; }
+            continue;
+        }
+        if(e->is_lunging==1){
+            e->x+=e->lunge_dx*12.0f*dt;
+            e->z+=e->lunge_dz*12.0f*dt;
+            e->lunge_timer-=dt;
+            e->vx=0; e->vz=0;
+            if(e->lunge_timer<=0||d<1.8f){
+                if(d<2.0f) damage_player(e->damage);
+                e->is_lunging=0;
+            }
+            continue;
+        }
+
+        if(d>e->atk_range){
+            if(e->windup_timer>0){
+                e->windup_timer-=dt;
+                if(e->windup_timer<=0.0f){
+                    if(d<e->atk_range+1.2f) damage_player(e->damage);
+                }
+            } else {
+                float target_vx=(dx/d)*e->speed;
+                float target_vz=(dz/d)*e->speed;
+                e->vx+=(target_vx-e->vx)*fminf(dt*6.0f,1.0f);
+                e->vz+=(target_vz-e->vz)*fminf(dt*6.0f,1.0f);
+                e->x+=e->vx*dt;
+                e->z+=e->vz*dt;
+            }
+        } else {
+            if(e->atk_cd<=0 && e->windup_timer<=0){
+                e->windup_timer=0.5f;
+                e->atk_cd=e->atk_cd_max;
+                e->hit_flash=0.4f;
+            }
+        }
+    }
+
+    /* separation */
+    for(int i=0;i<N_ENEMY;i++){
+        if(!enemies[i].alive || !enemies[i].active) continue;
+        for(int j=i+1;j<N_ENEMY;j++){
+            if(!enemies[j].alive || !enemies[j].active) continue;
+            float dx=enemies[j].x-enemies[i].x;
+            float dz=enemies[j].z-enemies[i].z;
+            float dd=dx*dx+dz*dz;
+            float mind=1.2f;
+            if(dd<mind*mind && dd>0.0001f){
+                float d=sqrtf(dd);
+                float push=(mind-d)*0.5f*dt*4.0f;
+                float nx=dx/d, nz=dz/d;
+                enemies[i].x-=nx*push; enemies[i].z-=nz*push;
+                enemies[j].x+=nx*push; enemies[j].z+=nz*push;
+            }
+        }
+    }
+
+    /* частицы */
+    for(int i=0;i<part_n;i++){
+        Part*p=&parts[i];
+        p->x+=p->vx*dt; p->y+=p->vy*dt; p->z+=p->vz*dt;
+        if(!p->ember && !p->rain) p->vy-=15.0f*dt;
+        p->life-=dt;
+    }
+    int j=0;
+    for(int i=0;i<part_n;i++) if(parts[i].life>0) parts[j++]=parts[i];
+    part_n=j;
+
+    if(current_level==0 && (rand()%100)<5){
+        if(part_n<MAX_PART){
+            Part
