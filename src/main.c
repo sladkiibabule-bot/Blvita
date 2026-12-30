@@ -1130,9 +1130,46 @@ static void update(float dt,const SceCtrlData*pad,const SceCtrlData*prev){
     for(int i=0;i<part_n;i++) if(parts[i].life>0) parts[j++]=parts[i];
     part_n=j;
 
-    if(current_level==0 && (rand()%100)<5){
+        if(current_level==0 && (rand()%100)<5){
         if(part_n<MAX_PART){
-            Part
+            Part*p=&parts[part_n++];
+            p->x=player.x+(rand()%400-200)/20.0f;
+            p->y=14.0f;
+            p->z=player.z+(rand()%400-200)/20.0f;
+            p->vx=0; p->vy=-18.0f; p->vz=0;
+            p->life=1.5f; p->yellow=0; p->ember=0; p->rain=1; p->gold=0;
+        }
+    }
+    if((rand()%100)<2 && part_n<MAX_PART){
+        Part*p=&parts[part_n++];
+        p->x=(rand()%200-100)/15.0f;
+        p->y=0.5f;
+        p->z=(rand()%200-100)/15.0f;
+        p->vx=(rand()%40-20)/40.0f;
+        p->vy=0.8f+(rand()%100)/150.0f;
+        p->vz=(rand()%40-20)/40.0f;
+        p->life=3.0f; p->yellow=1; p->ember=1; p->rain=0; p->gold=0;
+    }
+
+    if(player.hp<=0){ state=2; state_timer=0; flash_screen=0.6f; audio_sfx=4; audio_sfx_t=0; }
+
+    if(alive_count<=0 && !boss_spawned){
+        boss_spawned=1;
+        if(current_level==0) spawn_enemy(E_BOSS_YOUNG,0,34);
+        else if(current_level==1) spawn_enemy(E_BOSS,0,40);
+        else spawn_enemy(E_BOSS,0,42);
+        intro_timer=2.5f;
+        state=3; state_timer=0;
+        shake(0.8f,0.8f);
+        flash_screen=0.6f;
+    }
+
+    if(boss_defeated && portal_glow>0){
+        if(d2(player.x,player.z,0,34)<3.0f && current_level==0) next_level();
+        if(d2(player.x,player.z,0,40)<3.0f && current_level==1) next_level();
+        if(d2(player.x,player.z,0,42)<3.0f && current_level==2) next_level();
+    }
+}
 /* ---------- Модели ---------- */
 static void draw_player(const float*view,const float*proj){
     float x=player.x, z=player.z, a=player.angle;
