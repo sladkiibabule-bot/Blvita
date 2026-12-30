@@ -334,3 +334,234 @@ static void spawn_enemy(int type,float x,float z){
         }
     }
 }
+/* ---------- Сброс ---------- */
+static void reset(void){
+    memset(&player,0,sizeof(player));
+    memset(enemies,0,sizeof(enemies));
+    memset(parts,0,sizeof(parts));
+    memset(decals,0,sizeof(decals));
+    killed=0; alive_count=0; boss_spawned=0;
+    lock_target=-1; blood_vials=5; bullets=10; vial_timer=0;
+    trick_mode=0; last_attack_time=-10; intro_timer=0;
+    pa_state=PA_IDLE; pa_t=0; pa_type=0; pa_backstab=0;
+    t_now=0; shake_t=0; shake_amp=0; flash_screen=0;
+    paused=0; state_timer=0;
+    boss_defeated=0; portal_glow=0;
+    insight=0; music_box=1; music_box_used=0;
+    echo=0; upgrade=0;
+    secret_opened[0]=0; secret_opened[1]=0;
+    secret_opened[2]=0; secret_opened[3]=0;
+    secret_opened[4]=0; secret_opened[5]=0;
+    lantern_lit=0; npc_near=0;
+    title_angle=0;
+    insight_speed_applied=0;
+    part_n=0; decal_n=0;
+    for(int i=0;i<N_ENEMY;i++) enemies[i].alive=0;
+
+    player.x=0; player.z=-4.0f; player.angle=0;
+    player.hp=100.0f; player.hp_max=100.0f;
+    player.stam=100.0f; player.stam_max=100.0f;
+    player.rally_hp=0; player.rally_timer=0;
+    player.hp_show=1.0f; player.hit_flash=0;
+    player.dodge_anim=0; player.dodge_cd=0; player.atk_cd=0;
+    player.dodge_dx=0; player.dodge_dz=0;
+    player.stam_delay=0;
+    player.size=1.0f; player.speed=5.0f;
+    player.alive=1;
+    player.damage=30.0f;
+    cam_x=0; cam_y=3.2f; cam_z=-8.0f;
+    glClearColor(0.02f,0.02f,0.03f,1.0f);
+}
+
+/* ---------- Урон ---------- */
+static void damage_player(float dmg){
+    if(player.dodge_cd>0.35f) return;
+    if(vial_timer>0){ vial_timer=0; return; }
+    player.hp-=dmg;
+    float room=player.hp_max-player.hp;
+    player.rally_hp=fminf(player.rally_hp+dmg,room);
+    player.rally_timer=2.5f;
+    player.hit_flash=0.25f;
+    shake(0.2f,0.2f);
+    flash_screen=0.15f;
+}
+
+static void damage_enemy(Actor*e,float dmg){
+    e->hp-=dmg;
+    e->hit_flash=0.25f;
+    for(int k=0;k<8&&part_n<MAX_PART;k++){
+        Part*p=&parts[part_n++];
+        p->x=e->x; p->y=1.0f; p->z=e->z;
+        p->vx=(rand()%200-100)/40.0f;
+        p->vy=(rand()%100+80)/25.0f;
+        p->vz=(rand()%200-100)/40.0f;
+        p->life=0.7f; p->yellow=0; p->ember=0; p->rain=0; p->gold=0;
+    }
+    shake(0.12f,0.12f);
+    if(e->hp<=0){
+        e->alive=0; killed++; alive_count--;
+        e->vx=0; e->vz=0;
+        insight++;
+        echo+=12;
+        if(decal_n<MAX_DECAL){
+            decals[decal_n].x=e->x; decals[decal_n].z=e->z;
+            decals[decal_n].r=1.0f; decal_n++;
+        }
+        shake(0.35f,0.35f);
+        if(e->type==E_BOSS || e->type==E_BOSS_BRUTE || e->type==E_BOSS_YOUNG){
+            boss_defeated=1;
+            flash_screen=0.8f;
+            portal_glow=1.0f;
+        }
+    }
+}
+
+/* ---------- Пропсы (лабиринт) ---------- */
+static void setup_props(int level){
+    memset(props,0,sizeof(props));
+    if(level==0){
+        for(int i=0;i<15;i++){
+            float z=2.0f + i*2.5f;
+            if(i==4||i==8||i==12) continue;
+            props[i][0]=-7;props[i][1]=z;
+            props[i][2]=7.0f+((i%3)*1.0f);
+            props[i][3]=2.8f+((i%2)*0.4f);
+            props[i][4]=6;props[i][5]=i%4;
+        }
+        for(int i=0;i<15;i++){
+            float z=2.0f + i*2.5f;
+            if(i==4||i==8||i==12) continue;
+            props[15+i][0]=7;props[15+i][1]=z;
+            props[15+i][2]=7.0f+((i%3)*1.0f);
+            props[15+i][3]=2.8f+((i%2)*0.4f);
+            props[15+i][4]=6;props[15+i][5]=i%4;
+        }
+        for(int i=0;i<10;i++){
+            float z=6.0f + i*3.5f;
+            float x=(i%2==0)?-3.0f:3.0f;
+            props[30+i][0]=x;props[30+i][1]=z;
+            props[30+i][2]=5.0f;props[30+i][3]=2.5f;
+            props[30+i][4]=6;props[30+i][5]=i%4;
+        }
+        for(int i=0;i<10;i++){
+            float x=(i%2==0)?-10.0f:10.0f;
+            float z=8.0f + (i/2)*6.0f;
+            props[40+i][0]=x;props[40+i][1]=z;
+            props[40+i][2]=6.0f;props[40+i][3]=2.5f;
+            props[40+i][4]=6;props[40+i][5]=i%4;
+        }
+        for(int i=0;i<10;i++){
+            float x=(i%2==0)?-5.0f:5.0f;
+            float z=6.0f + i*4.0f;
+            props[50+i][0]=x;props[50+i][1]=z;
+            props[50+i][2]=2.5f;props[50+i][3]=0.2f;
+            props[50+i][4]=3;props[50+i][5]=0;
+        }
+        props[60][0]=-14;props[60][1]=10;props[60][2]=14;props[60][3]=2.0f;props[60][4]=1;props[60][5]=0;
+        props[61][0]= 14;props[61][1]=10;props[61][2]=14;props[61][3]=2.0f;props[61][4]=1;props[61][5]=0;
+        props[62][0]=-14;props[62][1]=30;props[62][2]=16;props[62][3]=2.2f;props[62][4]=1;props[62][5]=0;
+        props[63][0]= 14;props[63][1]=30;props[63][2]=16;props[63][3]=2.2f;props[63][4]=1;props[63][5]=0;
+        props[64][0]=-3;props[64][1]=-2;props[64][2]=5;props[64][3]=0.8f;props[64][4]=4;props[64][5]=0;
+        props[65][0]= 3;props[65][1]=-2;props[65][2]=5;props[65][3]=0.8f;props[65][4]=4;props[65][5]=0;
+    } else if(level==1){
+        for(int i=0;i<8;i++){
+            float z=6.0f+i*4.0f;
+            props[i][0]=-6;props[i][1]=z;
+            props[i][2]=8;props[i][3]=1.5f;props[i][4]=0;props[i][5]=0;
+            props[8+i][0]= 6;props[8+i][1]=z;
+            props[8+i][2]=8;props[8+i][3]=1.5f;props[8+i][4]=0;props[8+i][5]=0;
+        }
+        for(int i=0;i<8;i++){
+            float z=10.0f+i*4.0f;
+            props[16+i][0]=(i%2==0)?-3.0f:3.0f;
+            props[16+i][1]=z;
+            props[16+i][2]=0.4f;props[16+i][3]=1.5f;props[16+i][4]=10;props[16+i][5]=0;
+        }
+        props[24][0]=0;props[24][1]=38;props[24][2]=1.2f;props[24][3]=2.0f;props[24][4]=11;props[24][5]=0;
+        props[25][0]=0;props[25][1]=42;props[25][2]=4.0f;props[25][3]=2.0f;props[25][4]=5;props[25][5]=0;
+        for(int i=0;i<6;i++){
+            props[26+i][0]=(i%2==0)?-4.0f:4.0f;
+            props[26+i][1]=8.0f+i*6.0f;
+            props[26+i][2]=3;props[26+i][3]=0.2f;props[26+i][4]=3;props[26+i][5]=0;
+        }
+        for(int i=0;i<4;i++){
+            props[32+i][0]=(i%2==0)?-6.0f:6.0f;
+            props[32+i][1]=12.0f+i*14.0f;
+            props[32+i][2]=2.5f;props[32+i][3]=0.5f;props[32+i][4]=8;props[32+i][5]=0;
+        }
+        props[36][0]=-12;props[36][1]=10;props[36][2]=18;props[36][3]=2.5f;props[36][4]=1;props[36][5]=0;
+        props[37][0]= 12;props[37][1]=10;props[37][2]=18;props[37][3]=2.5f;props[37][4]=1;props[37][5]=0;
+        props[38][0]=-4;props[38][1]=0;props[38][2]=6;props[38][3]=0.8f;props[38][4]=4;props[38][5]=0;
+        props[39][0]= 4;props[39][1]=0;props[39][2]=6;props[39][3]=0.8f;props[39][4]=4;props[39][5]=0;
+    } else {
+        for(int i=0;i<10;i++){
+            float z=4.0f+i*3.5f;
+            props[i][0]=-8;props[i][1]=z;
+            props[i][2]=8+((i%2)*2);props[i][3]=3.0f;props[i][4]=6;props[i][5]=1+i%3;
+            props[10+i][0]= 8;props[10+i][1]=z;
+            props[10+i][2]=7+((i%2)*3);props[10+i][3]=3.0f;props[10+i][4]=6;props[10+i][5]=1+i%3;
+        }
+        for(int i=0;i<8;i++){
+            props[20+i][0]=(i%2==0)?-6.0f:6.0f;
+            props[20+i][1]=6.0f+i*4.0f;
+            props[20+i][2]=3;props[20+i][3]=0.1f;props[20+i][4]=11;props[20+i][5]=0;
+        }
+        props[28][0]=-7;props[28][1]=14;props[28][2]=2.0f;props[28][3]=0.9f;props[28][4]=11;props[28][5]=1;
+        props[29][0]= 7;props[29][1]=24;props[29][2]=2.0f;props[29][3]=0.9f;props[29][4]=11;props[29][5]=1;
+        for(int i=0;i<4;i++){
+            props[30+i][0]=(i%2==0)?-4.0f:4.0f;
+            props[30+i][1]=10.0f+i*8.0f;
+            props[30+i][2]=2.5f;props[30+i][3]=0.2f;props[30+i][4]=3;props[30+i][5]=0;
+        }
+        props[34][0]=-12;props[34][1]=10;props[34][2]=12;props[34][3]=2.0f;props[34][4]=1;props[34][5]=0;
+        props[35][0]= 12;props[35][1]=10;props[35][2]=15;props[35][3]=2.2f;props[35][4]=1;props[35][5]=0;
+        props[36][0]=-12;props[36][1]=28;props[36][2]=14;props[36][3]=2.1f;props[36][4]=1;props[36][5]=0;
+        props[37][0]= 12;props[37][1]=28;props[37][2]=11;props[37][3]=2.0f;props[37][4]=1;props[37][5]=0;
+        props[38][0]=-3;props[38][1]=0;props[38][2]=5;props[38][3]=0.8f;props[38][4]=4;props[38][5]=0;
+        props[39][0]= 3;props[39][1]=0;props[39][2]=5;props[39][3]=0.8f;props[39][4]=4;props[39][5]=0;
+    }
+}
+
+/* ---------- Уровни ---------- */
+static void spawn_level(void){
+    for(int i=0;i<N_ENEMY;i++) enemies[i].alive=0;
+    alive_count=0; killed=0; boss_spawned=0; boss_defeated=0;
+    portal_glow=0; decal_n=0; part_n=0;
+    music_box=1; music_box_used=0;
+    for(int i=0;i<N_SECRET;i++) secret_opened[i]=0;
+    setup_props(current_level);
+
+    if(current_level==0){
+        for(int i=0;i<10;i++) spawn_enemy(E_BEAST,(i%2==0)?-5.0f:5.0f,6.0f+i*3.0f);
+        for(int i=0;i<6;i++) spawn_enemy(E_HUNTER,(i%2==0)?-6.0f:6.0f,12.0f+i*4.0f);
+        spawn_enemy(E_BRUTE,-9,14);
+        spawn_enemy(E_BRUTE, 9,14);
+        spawn_enemy(E_SPIDER,-8,20);
+        spawn_enemy(E_SPIDER, 8,20);
+    } else if(current_level==1){
+        for(int i=0;i<8;i++) spawn_enemy(E_HUNTER,(i%2==0)?-5.0f:5.0f,8.0f+i*3.0f);
+        for(int i=0;i<6;i++) spawn_enemy(E_BRUTE,(i%2==0)?-7.0f:7.0f,14.0f+i*4.0f);
+        for(int i=0;i<4;i++) spawn_enemy(E_SPIDER,(i%2==0)?-4.0f:4.0f,22.0f+i*5.0f);
+        spawn_enemy(E_SHADE,-6,32);
+        spawn_enemy(E_SHADE, 6,32);
+    } else {
+        for(int i=0;i<8;i++) spawn_enemy(E_SPIDER,(i%2==0)?-6.0f:6.0f,6.0f+i*2.5f);
+        for(int i=0;i<6;i++) spawn_enemy(E_SHADE,(i%2==0)?-7.0f:7.0f,12.0f+i*3.5f);
+        for(int i=0;i<4;i++) spawn_enemy(E_BRUTE,(i%2==0)?-5.0f:5.0f,24.0f+i*4.0f);
+        spawn_enemy(E_HUNTER,-4,34);
+        spawn_enemy(E_HUNTER, 4,34);
+    }
+    alive_count=0;
+    for(int i=0;i<N_ENEMY;i++) if(enemies[i].alive) alive_count++;
+}
+
+static void next_level(void){
+    if(current_level<2){
+        current_level++;
+        spawn_level();
+        state=3; state_timer=0; intro_timer=2.5f;
+        player.x=0; player.z=-4.0f;
+    } else {
+        state=4; state_timer=0;
+    }
+}
