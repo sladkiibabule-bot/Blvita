@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sfo>
+  <title>Bloodborne Demake</title>
+  <title_id>BBDM00001</title_id>
+  <content_id>IV0000-BBDM00001_00-0000000000000000</content_id>
+  <category>gd</category>
+  <app_type>0</app_type>
+  <app_ver>01.00</app_ver>
+  <attr>0x8000</attr>
+  <short_description>Bloodborne-style demake for PS Vita</short_description>
+  <long_description>VitaGL demake: rally, parry, visceral, boss.</long_description>
+  <publisher>homebrew</publisher>
+  <genre>1</genre>
+</sfo>
