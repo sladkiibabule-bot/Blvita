@@ -139,3 +139,198 @@ static const float PRISM[]={
     -0.5f,-0.5f,-0.5f, 0.5f,-0.5f,-0.5f, 0.5f,-0.5f,0.5f,
     -0.5f,-0.5f,-0.5f, 0.5f,-0.5f,0.5f,-0.5f,-0.5f,0.5f,
 };
+/* ---------- GL state ---------- */
+static GLuint prog,vbo,vbo_wedge,vbo_pyramid,vbo_prism;
+static GLuint aPos,uMVP,uMV,uColor,uFlash,uAlpha,uFogS,uFogE,uFogC;
+static float g_fog[3]={0.02f,0.02f,0.03f};
+static float g_fog_start=18.0f, g_fog_end=45.0f;
+
+/* ---------- Forward declarations ---------- */
+static void draw_shadow(const float*view,const float*proj,float x,float z,float s);
+static void prism3d(const float*view,const float*proj,
+                    float x,float y,float z,float sx,float sy,float sz,
+                    float ry,float r,float g,float b,float flash);
+static void wedge3d(const float*view,const float*proj,
+                    float x,float y,float z,float sx,float sy,float sz,
+                    float ry,float r,float g,float b,float flash);
+static void pyramid3d(const float*view,const float*proj,
+                      float x,float y,float z,float sx,float sy,float sz,
+                      float ry,float r,float g,float b,float flash);
+
+/* ---------- Entities ---------- */
+enum { E_BEAST=0, E_HUNTER, E_BRUTE, E_BOSS, E_SPIDER, E_SHADE, E_BOSS_BRUTE, E_BOSS_YOUNG };
+
+typedef struct {
+    float x,z,angle;
+    float vx,vz;
+    float hp,hp_max;
+    float rally_hp,rally_timer;
+    float stam,stam_max,stam_delay;
+    float atk_cd,dodge_cd,dodge_anim;
+    float dodge_dx,dodge_dz;
+    float stagger_timer,stagger_meter;
+    float windup_timer;
+    float hit_flash,hp_show;
+    float speed,damage,size,atk_range,atk_cd_max;
+    int type,alive,phase;
+    int active;
+    int is_slamming;
+    float slam_x,slam_z;
+    float charge_dx,charge_dz;
+    float charge_timer;
+    float teleport_cd;
+    float flee_timer;
+    int   is_fleeing;
+    float lunge_timer,lunge_dx,lunge_dz;
+    int   is_lunging;
+    float aoe_timer,aoe_x,aoe_z;
+    float aoe_flash;
+    int   aoe_active;
+} Actor;
+
+static Actor player;
+#define N_ENEMY 100
+static Actor enemies[N_ENEMY];
+
+#define N_PROP 80
+static float props[N_PROP][6];
+
+#define N_SECRET 6
+static int secret_opened[N_SECRET];
+static float secret_pos[N_SECRET][2];
+
+static int killed=0,alive_count=0,boss_spawned=0;
+static int state=0;
+static int current_level=0;
+static int paused=0;
+static float t_now=0,shake_t=0,shake_amp=0,flash_screen=0;
+static int lock_target=-1;
+static float blood_vials=5,bullets=10;
+static float vial_timer=0;
+static int trick_mode=0;
+static float last_attack_time=-10;
+static float intro_timer=0;
+static float state_timer=0;
+static float title_pulse=0,title_angle=0;
+static int boss_defeated=0;
+static float portal_glow=0;
+static int insight=0;
+static int music_box=1;
+static int music_box_used=0;
+static int echo=0;
+static int upgrade=0;
+static float lantern_x=0, lantern_z=-4;
+static int lantern_lit=0;
+static int npc_near=0;
+static int has_save=0;
+static int insight_speed_applied=0;
+
+/* attack FSM */
+#define PA_IDLE 0
+#define PA_WINDUP 1
+#define PA_ACTIVE 2
+#define PA_RECOVER 3
+static int pa_state=PA_IDLE;
+static float pa_t=0;
+static int pa_type=0;
+static int pa_backstab=0;
+
+/* particles */
+#define MAX_PART 200
+typedef struct { float x,y,z,vx,vy,vz,life; int yellow,ember,rain,gold; } Part;
+static Part parts[MAX_PART];
+static int part_n=0;
+static unsigned int rng_state=12345;
+static float synth_noise(void){
+    rng_state=rng_state*1103515245u+12345u;
+    return ((float)((rng_state>>16)&0x7FFF)/16384.0f)-1.0f;
+}
+
+/* decals */
+#define MAX_DECAL 32
+typedef struct { float x,z,r; } Decal;
+static Decal decals[MAX_DECAL];
+static int decal_n=0;
+
+/* camera */
+static float cam_x=0,cam_y=3.2f,cam_z=-8.0f;
+
+/* NPC */
+static float npc_x=3.0f, npc_z=-2.0f;
+
+/* ---------- Утилиты ---------- */
+static float d2(float x1,float z1,float x2,float z2){
+    float dx=x1-x2,dz=z1-z2; return sqrtf(dx*dx+dz*dz);
+}
+static void shake(float a,float t){ if(a>shake_amp){shake_amp=a;shake_t=t;} }
+
+/* ---------- Спавн ---------- */
+static void spawn_enemy(int type,float x,float z){
+    for(int i=0;i<N_ENEMY;i++){
+        if(!enemies[i].alive){
+            memset(&enemies[i],0,sizeof(Actor));
+            enemies[i].x=x;enemies[i].z=z;
+            enemies[i].alive=1;enemies[i].active=0;
+            enemies[i].type=type;
+            switch(type){
+                case E_BEAST:
+                    enemies[i].hp_max=25;enemies[i].speed=4.0f;
+                    enemies[i].damage=10;enemies[i].size=0.7f;
+                    enemies[i].atk_range=1.6f;enemies[i].atk_cd_max=0.85f;
+                    break;
+                case E_HUNTER:
+                    enemies[i].hp_max=55;enemies[i].speed=2.6f;
+                    enemies[i].damage=16;enemies[i].size=0.85f;
+                    enemies[i].atk_range=1.8f;enemies[i].atk_cd_max=1.2f;
+                    break;
+                case E_BRUTE:
+                    enemies[i].hp_max=90;enemies[i].speed=1.6f;
+                    enemies[i].damage=24;enemies[i].size=1.15f;
+                    enemies[i].atk_range=2.2f;enemies[i].atk_cd_max=1.9f;
+                    break;
+                case E_SPIDER:
+                    enemies[i].hp_max=30;enemies[i].speed=3.5f;
+                    enemies[i].damage=14;enemies[i].size=0.6f;
+                    enemies[i].atk_range=1.5f;enemies[i].atk_cd_max=0.65f;
+                    break;
+                case E_SHADE:
+                    enemies[i].hp_max=45;enemies[i].speed=3.5f;
+                    enemies[i].damage=16;enemies[i].size=0.9f;
+                    enemies[i].atk_range=2.0f;enemies[i].atk_cd_max=1.05f;
+                    enemies[i].teleport_cd=2.5f;
+                    break;
+                case E_BOSS:
+                    if(current_level==1){
+                        enemies[i].hp_max=380;enemies[i].speed=2.5f;
+                        enemies[i].damage=28;enemies[i].size=1.6f;
+                        enemies[i].atk_range=2.6f;enemies[i].atk_cd_max=1.4f;
+                    } else {
+                        enemies[i].hp_max=420;enemies[i].speed=2.4f;
+                        enemies[i].damage=34;enemies[i].size=1.7f;
+                        enemies[i].atk_range=2.8f;enemies[i].atk_cd_max=1.5f;
+                        enemies[i].teleport_cd=3.5f;
+                        enemies[i].is_fleeing=1;
+                    }
+                    enemies[i].phase=1;
+                    break;
+                case E_BOSS_BRUTE:
+                    enemies[i].hp_max=180;enemies[i].speed=2.0f;
+                    enemies[i].damage=28;enemies[i].size=1.3f;
+                    enemies[i].atk_range=2.4f;enemies[i].atk_cd_max=1.8f;
+                    enemies[i].phase=1;
+                    break;
+                case E_BOSS_YOUNG:
+                    enemies[i].hp_max=180;enemies[i].speed=2.2f;
+                    enemies[i].damage=24;enemies[i].size=1.2f;
+                    enemies[i].atk_range=2.0f;enemies[i].atk_cd_max=1.5f;
+                    enemies[i].phase=1;
+                    break;
+            }
+            enemies[i].hp=enemies[i].hp_max;
+            enemies[i].hp_show=1.0f;
+            enemies[i].angle=atan2f(-x,-z);
+            alive_count++;
+            return;
+        }
+    }
+}
