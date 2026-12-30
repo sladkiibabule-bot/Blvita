@@ -1590,3 +1590,277 @@ static void render(void){
     glEnable(GL_DEPTH_TEST);
     vglSwapBuffers(GL_FALSE);
 }
+/* ---------- Synth & Audio ---------- */
+static float track_step(int track,int ch,int step){
+    step=step%16; if(step<0) step+=16;
+    if(track==0){
+        if(ch==0){ static const float a[16]={NOTE_C2,0,0,0,NOTE_C2,0,0,0,NOTE_C2,0,0,0,NOTE_E2,0,0,0}; return a[step]; }
+        if(ch==1){ static const float a[16]={NOTE_C4,NOTE_E4,NOTE_G4,NOTE_E4,NOTE_C4,NOTE_E4,NOTE_G4,NOTE_E4,NOTE_C4,NOTE_E4,NOTE_G4,NOTE_E4,NOTE_C4,NOTE_E4,NOTE_G4,NOTE_E4}; return a[step]; }
+        if(ch==2) return (step==0||step==8)?1.0f:0.0f;
+        if(ch==3){ static const float a[16]={NOTE_C3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}; return a[step]; }
+    }
+    if(track==1){
+        if(ch==0){ static const float a[16]={NOTE_D2,0,NOTE_D2,0,NOTE_F2,0,NOTE_D2,0,NOTE_A2,0,NOTE_G2,0,NOTE_F2,0,NOTE_D2,0}; return a[step]; }
+        if(ch==1){ static const float a[16]={NOTE_D4,NOTE_F4,NOTE_A4,NOTE_F4,NOTE_D4,NOTE_F4,NOTE_A4,NOTE_F4,NOTE_D4,NOTE_F4,NOTE_A4,NOTE_F4,NOTE_D4,NOTE_F4,NOTE_A4,NOTE_F4}; return a[step]; }
+        if(ch==2) return (step==0||step==4||step==8||step==12)?1.0f:0.0f;
+        if(ch==3){ static const float a[16]={NOTE_D3,0,0,0,NOTE_D3,0,0,0,NOTE_D3,0,0,0,NOTE_D3,0,0,0}; return a[step]; }
+    }
+    if(track==2){
+        if(ch==0){ static const float a[16]={NOTE_E2,0,0,0,NOTE_E2,0,0,0,NOTE_E2,0,0,0,NOTE_B2,0,0,0}; return a[step]; }
+        if(ch==1){ static const float a[16]={NOTE_E4,NOTE_G4,NOTE_B4,NOTE_G4,NOTE_E4,NOTE_G4,NOTE_B4,NOTE_G4,NOTE_E4,NOTE_G4,NOTE_B4,NOTE_G4,NOTE_E4,NOTE_G4,NOTE_B4,NOTE_G4}; return a[step]; }
+        if(ch==2) return (step==0||step==8)?1.0f:0.0f;
+        if(ch==3){ static const float a[16]={NOTE_E3,0,0,0,NOTE_E3,0,0,0,NOTE_E3,0,0,0,NOTE_E3,0,0,0}; return a[step]; }
+    }
+    if(track==3){
+        if(ch==0){ static const float a[16]={NOTE_F2,NOTE_F2,NOTE_B2,NOTE_F2,NOTE_F2,NOTE_B2,NOTE_F2,NOTE_F2,NOTE_F2,NOTE_F2,NOTE_B2,NOTE_F2,NOTE_F2,NOTE_B2,NOTE_F2,NOTE_F2}; return a[step]; }
+        if(ch==1){ static const float a[16]={NOTE_F4,NOTE_B4,NOTE_F4,NOTE_B4,NOTE_F4,NOTE_B4,NOTE_F4,NOTE_B4,NOTE_F4,NOTE_B4,NOTE_F4,NOTE_B4,NOTE_F4,NOTE_B4,NOTE_F4,NOTE_B4}; return a[step]; }
+        if(ch==2) return 1.0f;
+        if(ch==3){ static const float a[16]={NOTE_B2,0,NOTE_F2,0,NOTE_B2,0,NOTE_F2,0,NOTE_B2,0,NOTE_F2,0,NOTE_B2,0,NOTE_F2,0}; return a[step]; }
+    }
+    if(track==4){
+        if(ch==0){ static const float a[16]={NOTE_A2,NOTE_A2,NOTE_A2,NOTE_A2,NOTE_A2,NOTE_A2,NOTE_A2,NOTE_A2,NOTE_E2,NOTE_E2,NOTE_E2,NOTE_E2,NOTE_E2,NOTE_E2,NOTE_E2,NOTE_E2}; return a[step]; }
+        if(ch==1){ static const float a[16]={NOTE_A4,NOTE_C5,NOTE_E5,NOTE_C5,NOTE_A4,NOTE_C5,NOTE_E5,NOTE_C5,NOTE_A4,NOTE_C5,NOTE_E5,NOTE_C5,NOTE_A4,NOTE_C5,NOTE_E5,NOTE_C5}; return a[step]; }
+        if(ch==2) return 1.0f;
+        if(ch==3){ static const float a[16]={NOTE_A3,0,NOTE_A3,0,NOTE_A3,0,NOTE_A3,0,NOTE_A3,0,NOTE_A3,0,NOTE_A3,0,NOTE_A3,0}; return a[step]; }
+    }
+    if(track==5){
+        if(ch==0){ static const float a[16]={NOTE_C2,0,0,0,NOTE_C2,0,0,0,NOTE_C2,0,0,0,NOTE_G2,0,0,0}; return a[step]; }
+        if(ch==1){ static const float a[16]={NOTE_C4,NOTE_E4,NOTE_G4,NOTE_E4,NOTE_C4,NOTE_E4,NOTE_G4,NOTE_E4,NOTE_C4,NOTE_E4,NOTE_G4,NOTE_E4,NOTE_C4,NOTE_E4,NOTE_G4,NOTE_E4}; return a[step]; }
+        if(ch==2) return (step==0||step==8)?1.0f:0.0f;
+        if(ch==3){ static const float a[16]={NOTE_C3,0,0,0,NOTE_C3,0,0,0,NOTE_C3,0,0,0,NOTE_G3,0,0,0}; return a[step]; }
+    }
+    if(track==6){
+        if(ch==0){ static const float a[16]={NOTE_F2,NOTE_F2,NOTE_F2,NOTE_F2,NOTE_F2,NOTE_F2,NOTE_F2,NOTE_F2,NOTE_C3,NOTE_C3,NOTE_C3,NOTE_C3,NOTE_C3,NOTE_C3,NOTE_C3,NOTE_C3}; return a[step]; }
+        if(ch==1){ static const float a[16]={NOTE_F4,NOTE_A4,NOTE_C5,NOTE_A4,NOTE_F4,NOTE_A4,NOTE_C5,NOTE_A4,NOTE_F4,NOTE_A4,NOTE_C5,NOTE_A4,NOTE_F4,NOTE_A4,NOTE_C5,NOTE_A4}; return a[step]; }
+        if(ch==2) return (step==0)?1.0f:0.0f;
+        if(ch==3){ static const float a[16]={NOTE_F3,0,0,0,NOTE_F3,0,0,0,NOTE_F3,0,0,0,NOTE_F3,0,0,0}; return a[step]; }
+    }
+    return 0.0f;
+}
+
+static float synth_sample(int ch,float freq,int wave,float*phase){
+    if(freq<=0.0f) return 0.0f;
+    float dt=freq/(float)AUDIO_RATE;
+    *phase+=dt; if(*phase>=1.0f) *phase-=1.0f;
+    switch(wave){
+        case 0: return (*phase<0.5f)?1.0f:-1.0f;
+        case 1: return (*phase*2.0f-1.0f);
+        case 2: return synth_noise();
+        case 3: return (*phase<0.5f)?(*phase*4.0f-1.0f):(3.0f-*phase*4.0f);
+        default: return 0.0f;
+    }
+}
+
+static void reverb_process(float in_l,float in_r,float*out_l,float*out_r){
+    float dl=reverb_l[reverb_pos];
+    float dr=reverb_r[reverb_pos];
+    float fl=in_l+dl*reverb_feedback;
+    float fr=in_r+dr*reverb_feedback;
+    if(fl>1.0f) fl=1.0f; if(fl<-1.0f) fl=-1.0f;
+    if(fr>1.0f) fr=1.0f; if(fr<-1.0f) fr=-1.0f;
+    reverb_l[reverb_pos]=fl;
+    reverb_r[reverb_pos]=fr;
+    reverb_pos=(reverb_pos+1)%REVERB_LEN;
+    float ol=in_l+dl*reverb_mix;
+    float or=in_r+dr*reverb_mix;
+    if(ol>1.0f) ol=1.0f; if(ol<-1.0f) ol=-1.0f;
+    if(or>1.0f) or=1.0f; if(or<-1.0f) or=-1.0f;
+    *out_l=ol; *out_r=or;
+}
+
+static int audio_thread_func(SceSize args,void*argp){
+    (void)args; (void)argp;
+    short buf[AUDIO_SAMPLES*AUDIO_CHANNELS];
+    int step=0;
+    float step_timer=0.0f;
+    float step_dur=0.125f;
+    int last_track=-1;
+
+    while(audio_running){
+        if(audio_ch<0) break;
+        if(reverb_reset){
+            reverb_reset=0;
+            memset(reverb_l,0,sizeof(reverb_l));
+            memset(reverb_r,0,sizeof(reverb_r));
+            memset(synth_phase,0,sizeof(synth_phase));
+            memset(synth_freq,0,sizeof(synth_freq));
+            memset(synth_vol,0,sizeof(synth_vol));
+            reverb_pos=0; reverb_feedback=0.25f; reverb_mix=0.15f;
+            step=0; step_timer=0.0f; last_track=-1;
+            rng_state=12345; audio_sfx=0; audio_sfx_t=0.0f;
+        }
+        if(audio_track!=last_track){
+            last_track=audio_track;
+            step=0; step_timer=0.0f;
+            memset(synth_phase,0,sizeof(synth_phase));
+            memset(synth_freq,0,sizeof(synth_freq));
+            memset(reverb_l,0,sizeof(reverb_l));
+            memset(reverb_r,0,sizeof(reverb_r));
+            reverb_pos=0;
+        }
+        if(audio_track==2){ reverb_feedback=0.30f; reverb_mix=0.18f; }
+        else if(audio_track==3){ reverb_feedback=0.15f; reverb_mix=0.12f; }
+        else if(audio_track==0){ reverb_feedback=0.28f; reverb_mix=0.16f; }
+        else { reverb_feedback=0.25f; reverb_mix=0.15f; }
+
+        for(int i=0;i<AUDIO_SAMPLES;i++){
+            step_timer+=1.0f/(float)AUDIO_RATE;
+            if(step_timer>=step_dur){
+                step_timer-=step_dur;
+                step=(step+1)%16;
+                synth_freq[0]=track_step(audio_track,0,step);
+                synth_freq[1]=track_step(audio_track,1,step);
+                synth_freq[2]=track_step(audio_track,2,step);
+                synth_freq[3]=track_step(audio_track,3,step);
+                synth_wave[0]=0; synth_wave[1]=0; synth_wave[2]=2; synth_wave[3]=3;
+                synth_vol[0]=0.15f; synth_vol[1]=0.10f; synth_vol[2]=0.12f; synth_vol[3]=0.08f;
+            }
+            float mixL=0.0f, mixR=0.0f;
+            for(int c=0;c<4;c++){
+                float s=synth_sample(c,synth_freq[c],synth_wave[c],&synth_phase[c]);
+                float v=s*synth_vol[c];
+                if(c==0){ mixL+=v*0.5f; mixR+=v*0.5f; }
+                else if(c==1){ mixL+=v*0.35f; mixR+=v*0.65f; }
+                else if(c==2){ mixL+=v*0.5f; mixR+=v*0.5f; }
+                else if(c==3){ mixL+=v*0.65f; mixR+=v*0.35f; }
+            }
+            if(current_level==0){ float rn=synth_noise()*0.03f; mixL+=rn; mixR+=rn; }
+            if(audio_sfx>0){
+                float f=0,w=0,v=0.3f,pl=0.5f,pr=0.5f;
+                switch(audio_sfx){
+                    case 1: f=440; w=0; v=0.35f; break;
+                    case 2: f=880; w=1; v=0.30f; pl=0.3f; pr=0.7f; break;
+                    case 3: f=220; w=1; v=0.45f; pl=0.7f; pr=0.3f; break;
+                    case 4: f=110; w=0; v=0.40f; break;
+                    case 5: f=1200; w=2; v=0.10f; break;
+                    case 6: f=660; w=0; v=0.35f; break;
+                }
+                float es=synth_sample(4,f,w,&synth_phase[4]);
+                float env=1.0f-(audio_sfx_t/0.15f);
+                if(env<0) env=0;
+                float ev=es*v*env;
+                mixL+=ev*pl; mixR+=ev*pr;
+                audio_sfx_t+=1.0f/(float)AUDIO_RATE;
+                if(audio_sfx_t>0.15f){ audio_sfx=0; audio_sfx_t=0; }
+            }
+            float revL,revR;
+            reverb_process(mixL,mixR,&revL,&revR);
+            mixL=revL; mixR=revR;
+            if(mixL>1) mixL=1; if(mixL<-1) mixL=-1;
+            if(mixR>1) mixR=1; if(mixR<-1) mixR=-1;
+            buf[i*2+0]=(short)(mixL*32767.0f);
+            buf[i*2+1]=(short)(mixR*32767.0f);
+        }
+        sceAudioOutOutput(audio_ch,buf);
+    }
+    return 0;
+}
+
+/* ---------- Text pass ---------- */
+static vita2d_pgf* g_pgf=NULL;
+static void draw_text_pass(void){
+    if(!g_pgf) return;
+    vita2d_start_drawing();
+    vita2d_clear_screen();
+    if(state==0){
+        vita2d_pgf_draw_text(g_pgf,380,300,1.0f,0.9f,0.1f,0.1f,"BLOODBORNE");
+        vita2d_pgf_draw_text(g_pgf,420,340,0.8f,0.7f,0.6f,0.5f,"DEMAKE");
+        vita2d_pgf_draw_text(g_pgf,430,440,0.6f,1.0f,0.9f,0.8f,"PRESS X");
+        if(has_save){
+            vita2d_pgf_draw_text(g_pgf,360,480,0.6f,1.0f,0.9f,0.2f,"X = NEW");
+            vita2d_pgf_draw_text(g_pgf,520,480,0.6f,0.2f,0.6f,1.0f,"TRI = CONTINUE");
+        }
+    }
+    if(state==3){
+        const char*name="BOSS";
+        if(current_level==0) name="GASCOIGNE (YOUNG)";
+        else if(current_level==1) name="FATHER GASCOIGNE";
+        else name="MICOLASH";
+        vita2d_pgf_draw_text(g_pgf,360,280,1.0f,0.95f,0.9f,0.9f,name);
+    }
+    if(paused) vita2d_pgf_draw_text(g_pgf,440,280,0.8f,0.95f,0.95f,0.95f,"PAUSED");
+    if(state==2){
+        vita2d_pgf_draw_text(g_pgf,380,280,1.0f,0.7f,0.2f,0.2f,"YOU DIED");
+        vita2d_pgf_draw_text(g_pgf,430,330,0.6f,0.7f,0.5f,0.5f,"PRESS X");
+    }
+    if(state==4){
+        vita2d_pgf_draw_text(g_pgf,340,260,1.0f,0.95f,0.85f,0.7f,"HUNTER'S DREAM");
+        if(state_timer>3.0f) vita2d_pgf_draw_text(g_pgf,420,320,0.6f,0.9f,0.85f,0.7f,"PRESS X");
+    }
+    vita2d_end_drawing();
+    vita2d_swap_buffers();
+}
+
+/* ---------- main ---------- */
+int main(void){
+    vglInit(0x800000);
+    vita2d_init();
+    g_pgf=vita2d_load_default_pgf();
+    gl_setup();
+    reset();
+
+    sceIoMkdir("ux0:data/bbdemake",0777);
+    FILE* f=fopen("ux0:data/bbdemake/save.bin","rb");
+    if(f){ has_save=1; fclose(f); }
+    else has_save=0;
+    current_level=0;
+
+    audio_ch=sceAudioOutOpenPort(SCE_AUDIO_OUT_PORT_TYPE_BGM,AUDIO_SAMPLES,AUDIO_RATE,2);
+    if(audio_ch>=0){
+        audio_thread=sceKernelCreateThread("audio",audio_thread_func,0x10000100,0x4000,0,0,NULL);
+        if(audio_thread>=0) sceKernelStartThread(audio_thread,0,NULL);
+    }
+
+    if(has_save){
+        SceCtrlData m,mp;
+        memset(&m,0,sizeof(m)); memset(&mp,0,sizeof(mp));
+        for(;;){
+            sceCtrlPeekBufferPositive(0,&m,1);
+            if((m.buttons&SCE_CTRL_CROSS)&&!(mp.buttons&SCE_CTRL_CROSS)){
+                current_level=0; echo=0; upgrade=0; insight=0; break;
+            }
+            if((m.buttons&SCE_CTRL_TRIANGLE)&&!(mp.buttons&SCE_CTRL_TRIANGLE)){
+                FILE* f2=fopen("ux0:data/bbdemake/save.bin","rb");
+                if(f2){
+                    fread(&current_level,sizeof(int),1,f2);
+                    fread(&echo,sizeof(int),1,f2);
+                    fread(&upgrade,sizeof(int),1,f2);
+                    fread(&insight,sizeof(int),1,f2);
+                    fclose(f2);
+                }
+                spawn_level(); state=1; break;
+            }
+            mp=m;
+            sceKernelDelayThread(16000);
+        }
+    } else {
+        state=0;
+    }
+
+    SceCtrlData pad,prev;
+    memset(&pad,0,sizeof(pad)); memset(&prev,0,sizeof(prev));
+    uint32_t t0=sceKernelGetProcessTimeWide();
+
+    for(;;){
+        sceCtrlPeekBufferPositive(0,&pad,1);
+        uint32_t t1=sceKernelGetProcessTimeWide();
+        float dt=(t1-t0)/1000000.0f;
+        t0=t1;
+        if(dt>0.05f) dt=0.05f;
+
+        update(dt,&pad,&prev);
+        render();
+        if(state==0||state==3||state==2||state==4||paused) draw_text_pass();
+
+        if((pad.buttons&SCE_CTRL_START)&&(prev.buttons&SCE_CTRL_START)&&paused) break;
+        prev=pad;
+    }
+
+    audio_running=0;
+    if(audio_thread>=0) sceKernelWaitThreadEnd(audio_thread,NULL,1000000);
+    if(audio_ch>=0) sceAudioOutReleasePort(audio_ch);
+    if(g_pgf) vita2d_free_pgf(g_pgf);
+    vita2d_fini();
+    sceKernelExitProcess(0);
+    return 0;
+}
