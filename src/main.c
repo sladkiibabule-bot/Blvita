@@ -7,6 +7,10 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
+/* Ранние объявления аудио для update() */
+static volatile int audio_track=0;
+static volatile int audio_sfx=0;
+static volatile float audio_sfx_t=0;
 
 /* ============================================================
    BLOODBORNE DEMAKE — FINAL (v49)
@@ -1864,3 +1868,50 @@ int main(void){
     sceKernelExitProcess(0);
     return 0;
 }
+/* ---------- Audio variables (final) ---------- */
+#define AUDIO_RATE 44100
+#define AUDIO_CHANNELS 2
+#define AUDIO_SAMPLES 1024
+#define REVERB_LEN 2048
+
+static volatile int audio_running=1;
+static int audio_ch=-1;
+static SceUID audio_thread=-1;
+
+static float synth_phase[5]={0,0,0,0,0};
+static float synth_freq[5]={0,0,0,0,0};
+static int   synth_wave[5]={0,0,0,0,0};
+static float synth_vol[5]={0,0,0,0,0};
+
+static float reverb_l[REVERB_LEN];
+static float reverb_r[REVERB_LEN];
+static int reverb_pos=0;
+static float reverb_feedback=0.25f;
+static float reverb_mix=0.15f;
+static volatile int reverb_reset=0;
+static float last_step_t=0;
+
+#define NOTE_C2 65.41f
+#define NOTE_D2 73.42f
+#define NOTE_E2 82.41f
+#define NOTE_F2 87.31f
+#define NOTE_G2 98.00f
+#define NOTE_A2 110.00f
+#define NOTE_B2 123.47f
+#define NOTE_C3 130.81f
+#define NOTE_D3 146.83f
+#define NOTE_E3 164.81f
+#define NOTE_F3 174.61f
+#define NOTE_G3 196.00f
+#define NOTE_A3 220.00f
+#define NOTE_B3 246.94f
+#define NOTE_C4 261.63f
+#define NOTE_D4 293.66f
+#define NOTE_E4 329.63f
+#define NOTE_F4 349.23f
+#define NOTE_G4 392.00f
+#define NOTE_A4 440.00f
+#define NOTE_B4 493.88f
+#define NOTE_C5 523.25f
+#define NOTE_D5 587.33f
+#define NOTE_E5 659.25f
