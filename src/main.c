@@ -11,7 +11,21 @@
 static volatile int audio_track=0;
 static volatile int audio_sfx=0;
 static volatile float audio_sfx_t=0;
-
+static void box3d(const float*view,const float*proj,
+                  float x,float y,float z,float sx,float sy,float sz,float ry,
+                  float r,float g,float b,float flash);
+static void box3da(const float*view,const float*proj,
+                   float x,float y,float z,float sx,float sy,float sz,float ry,
+                   float r,float g,float b,float alpha,float flash);
+static void wedge3d(const float*view,const float*proj,
+                    float x,float y,float z,float sx,float sy,float sz,float ry,
+                    float r,float g,float b,float flash);
+static void pyramid3d(const float*view,const float*proj,
+                      float x,float y,float z,float sx,float sy,float sz,float ry,
+                      float r,float g,float b,float flash);
+static void prism3d(const float*view,const float*proj,
+                    float x,float y,float z,float sx,float sy,float sz,float ry,
+                    float r,float g,float b,float flash);
 /* ============================================================
    BLOODBORNE DEMAKE — FINAL (v49)
    ============================================================ */
@@ -1376,7 +1390,7 @@ static void draw_micolash(const Actor*e,const float*view,const float*proj){
     float cx=x, cy=1.50f, cz=z, cr=0.26f;
     prism3d(view,proj,cx-cr,cy,cz-cr,0.05f,0.42f,0.05f,a,0.25f,0.20f,0.12f,0);
     prism3d(view,proj,cx+cr,cy,cz-cr,0.05f,0.42f,0.05f,a,0.25f,0.20f,0.12f,0);
-    prism3d(view,proj,cx-cr,cy,cz+cr,0.05f,0.42f,0.05f,a,0.25f
+        prism3d(view,proj,cx-cr,cy,cz+cr,0.05f,0.42f,0.05f,a,0.25f,0.20f,0.12f,0);
     prism3d(view,proj,cx+cr,cy,cz+cr,0.05f,0.42f,0.05f,a,0.25f,0.20f,0.12f,0);
     wedge3d(view,proj,cx,cy+0.22f,cz,0.60f,0.06f,0.60f,a,0.18f,0.14f,0.10f,0);
     wedge3d(view,proj,cx,cy-0.22f,cz,0.60f,0.06f,0.60f,a,0.18f,0.14f,0.10f,0);
